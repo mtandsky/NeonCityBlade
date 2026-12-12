@@ -1,0 +1,3139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ネオンシティ・ブレイド</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050510;
+            touch-action: none; /* スマホでのスクロールやズームを無効化 */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle at center, #1a1a3a 0%, #000000 100%);
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.15);
+            background-color: #0b0f19;
+            border-radius: 8px;
+        }
+
+        /* モバイル用コントロールUI（左下に左右、右下にジャンプ・剣・盾） */
+        #mobile-controls {
+            position: absolute;
+            bottom: 16px;
+            left: 0;
+            width: 100%;
+            height: 100px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .control-group {
+            position: absolute;
+            bottom: 8px;
+            pointer-events: auto;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        #left-controls { left: 16px; }
+        #right-controls { right: 16px; }
+
+        .btn {
+            width: 58px;
+            height: 58px;
+            background: rgba(255, 255, 255, 0.12);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-radius: 50%;
+            color: white;
+            font-size: 22px;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            backdrop-filter: blur(5px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            cursor: pointer;
+            transition: transform 0.08s ease, background 0.1s ease;
+        }
+        .btn:active, .btn.active {
+            background: rgba(0, 255, 255, 0.45);
+            border-color: rgba(0, 255, 255, 0.9);
+            transform: scale(0.92);
+        }
+        #btn-jump {
+            background: rgba(50, 220, 120, 0.22);
+            border-color: rgba(80, 255, 160, 0.55);
+        }
+        #btn-jump:active, #btn-jump.active {
+            background: rgba(50, 255, 140, 0.55);
+        }
+        #btn-attack {
+            background: rgba(255, 50, 70, 0.25);
+            border-color: rgba(255, 80, 100, 0.65);
+        }
+        #btn-attack:active, #btn-attack.active {
+            background: rgba(255, 60, 80, 0.6);
+        }
+        #btn-shield {
+            background: rgba(40, 150, 255, 0.25);
+            border-color: rgba(80, 200, 255, 0.65);
+        }
+        #btn-shield:active, #btn-shield.active {
+            background: rgba(60, 190, 255, 0.6);
+        }
+        #btn-sniper {
+            background: rgba(16, 185, 129, 0.25);
+            border-color: rgba(52, 211, 153, 0.65);
+        }
+        #btn-sniper:active, #btn-sniper.active {
+            background: rgba(16, 185, 129, 0.6);
+        }
+
+        @media (max-width: 480px) {
+            .btn {
+                width: 44px;
+                height: 44px;
+                font-size: 17px;
+            }
+            .control-group {
+                gap: 6px;
+            }
+            #left-controls { left: 8px; }
+            #right-controls { right: 8px; }
+        }
+
+        /* UIオーバーレイ */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 30;
+            padding: 12px;
+        }
+        .screen-panel {
+            background: rgba(8, 12, 24, 0.92);
+            border: 2px solid #0ff;
+            padding: 1.4rem 1.6rem;
+            border-radius: 1rem;
+            text-align: center;
+            pointer-events: auto;
+            box-shadow: 0 0 28px rgba(0, 255, 255, 0.3);
+            max-width: 620px;
+            width: 100%;
+            max-height: 92vh;
+            overflow-y: auto;
+        }
+        .screen-panel.clear-panel {
+            border-color: #ffd700;
+            box-shadow: 0 0 32px rgba(255, 215, 0, 0.5);
+        }
+        .map-card {
+            background: rgba(255, 255, 255, 0.06);
+            border: 2px solid rgba(255, 255, 255, 0.18);
+            border-radius: 0.75rem;
+            padding: 0.55rem 0.5rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-align: left;
+        }
+        .map-card:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(0, 255, 255, 0.5);
+        }
+        .map-card.selected {
+            background: rgba(0, 255, 255, 0.18);
+            border-color: #00ffff;
+            box-shadow: 0 0 14px rgba(0, 255, 255, 0.45);
+        }
+        /* 上部ツールバー（BGM切り替え・ステージ選択に戻る） */
+        #top-bar-controls {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 40;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .top-pill-btn {
+            background: rgba(8, 12, 24, 0.78);
+            border: 1.5px solid rgba(0, 255, 255, 0.55);
+            color: #e0f2fe;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 5px 12px;
+            border-radius: 9999px;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+            transition: background 0.15s ease, transform 0.1s ease;
+            white-space: nowrap;
+        }
+        .top-pill-btn:hover {
+            background: rgba(0, 255, 255, 0.2);
+        }
+        .top-pill-btn:active {
+            transform: scale(0.94);
+        }
+        #menu-return-btn {
+            border-color: rgba(250, 204, 21, 0.7);
+            color: #fef08a;
+        }
+        #menu-return-btn:hover {
+            background: rgba(250, 204, 21, 0.22);
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <!-- 上部ツールバー（BGM ON/OFF ＆ プレイ中のステージ選択戻りボタン） -->
+    <div id="top-bar-controls">
+        <button id="bgm-toggle-btn" class="top-pill-btn" type="button" aria-label="BGMのON/OFF切り替え">🔊 BGM: ON</button>
+        <button id="menu-return-btn" class="top-pill-btn hidden" type="button" aria-label="ステージ選択画面に戻る">🗺️ ステージ選択</button>
+    </div>
+
+    <!-- ゲーム描画用キャンバス (内部解像度 800x450) -->
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+
+    <!-- モバイル向け操作ボタン -->
+    <div id="mobile-controls" class="hidden">
+        <div class="control-group" id="left-controls">
+            <div class="btn" id="btn-left" aria-label="左へ移動">◀</div>
+            <div class="btn" id="btn-right" aria-label="右へ移動">▶</div>
+        </div>
+        <div class="control-group" id="right-controls">
+            <div class="btn" id="btn-jump" aria-label="ジャンプ">▲</div>
+            <div class="btn" id="btn-attack" aria-label="攻撃">剣</div>
+            <div class="btn" id="btn-sniper" aria-label="スナイパー">🔫</div>
+            <div class="btn" id="btn-shield" aria-label="盾で防御">🛡️</div>
+        </div>
+    </div>
+
+    <!-- メニューUI -->
+    <div id="ui-layer">
+        <!-- タイトル＆マップ選択画面 -->
+        <div id="title-screen" class="screen-panel">
+            <h1 class="text-2xl sm:text-3xl font-bold text-cyan-400 mb-1" style="text-shadow: 0 0 12px #0ff;">
+                ネオンシティ・ブレイド
+            </h1>
+            <p class="text-gray-300 text-xs sm:text-sm mb-3">
+                ゾンビ・スケルトン・ネコぴ・タコすけ・レア強敵「👑王オオカミ」を倒して50体クリアを目指せ！
+            </p>
+
+            <!-- マップ選択グリッド -->
+            <div class="text-left text-xs text-cyan-300 font-bold mb-1.5">ステージを選択：</div>
+            <div id="map-list" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3"></div>
+
+            <div class="text-left text-xs text-gray-400 mb-4 bg-gray-900/90 p-2.5 rounded-lg border border-gray-800">
+                <p class="font-bold text-gray-200 mb-0.5">【操作方法】</p>
+                <p>PC: [←][→] 移動 / [Space] ジャンプ / [Z] 剣 / [C] スナイパー🔫 / [X][Shift] 盾🛡️</p>
+                <p>スマホ: 画面下部のボタンをタップ・長押し</p>
+            </div>
+
+            <button id="start-btn" type="button" class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold py-2.5 px-8 rounded-full shadow-[0_0_16px_rgba(0,255,255,0.6)] transition-all cursor-pointer">
+                ゲームスタート
+            </button>
+        </div>
+
+        <!-- ゲームオーバー画面 -->
+        <div id="gameover-screen" class="screen-panel hidden">
+            <h2 class="text-3xl sm:text-4xl font-bold text-red-500 mb-2" style="text-shadow: 0 0 12px #f00;">GAME OVER</h2>
+            <p id="gameover-reason" class="text-sm text-gray-300 mb-2"></p>
+            <p class="text-lg sm:text-xl text-white mb-2">撃破数: <span id="final-score" class="text-red-400 font-bold">0</span> / 50</p>
+            <p class="text-sm sm:text-md text-cyan-300 mb-5">最終武器: <span id="final-weapon" class="font-bold">鉄のパイプ</span></p>
+            <div class="flex flex-wrap justify-center gap-3">
+                <button id="restart-btn" type="button" class="bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 px-6 rounded-full shadow-[0_0_14px_rgba(255,0,0,0.6)] transition-all cursor-pointer">
+                    もう一度挑む
+                </button>
+                <button id="gameover-menu-btn" type="button" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2.5 px-6 rounded-full transition-all cursor-pointer">
+                    マップ選択へ
+                </button>
+            </div>
+        </div>
+
+        <!-- ゲームクリア画面 -->
+        <div id="gameclear-screen" class="screen-panel clear-panel hidden">
+            <h2 class="text-3xl sm:text-4xl font-bold text-yellow-400 mb-2" style="text-shadow: 0 0 15px #fc0;">MISSION COMPLETE</h2>
+            <p class="text-lg sm:text-xl text-white mb-2">50体の敵を殲滅した！</p>
+            <p class="text-sm text-cyan-200 mb-1">クリアステージ: <span id="clear-map-name" class="font-bold">ネオンシティ</span></p>
+            <p class="text-sm sm:text-md text-gray-300 mb-5">最終武器: <span id="clear-final-weapon" class="font-bold">ダーク・ストロングソード</span></p>
+            <div class="flex flex-wrap justify-center gap-3">
+                <button id="clear-restart-btn" type="button" class="bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2.5 px-6 rounded-full shadow-[0_0_15px_rgba(255,215,0,0.6)] transition-all cursor-pointer">
+                    もう一度遊ぶ
+                </button>
+                <button id="clear-menu-btn" type="button" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2.5 px-6 rounded-full transition-all cursor-pointer">
+                    マップ選択へ
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /**
+     * ネオンシティ・ブレイド - メインゲームスクリプト
+     */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI要素の取得
+    const titleScreen = document.getElementById('title-screen');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const gameclearScreen = document.getElementById('gameclear-screen');
+    const mobileControls = document.getElementById('mobile-controls');
+    const mapListEl = document.getElementById('map-list');
+
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const clearRestartBtn = document.getElementById('clear-restart-btn');
+    const gameoverMenuBtn = document.getElementById('gameover-menu-btn');
+    const clearMenuBtn = document.getElementById('clear-menu-btn');
+
+    const gameoverReasonEl = document.getElementById('gameover-reason');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalWeaponEl = document.getElementById('final-weapon');
+    const clearMapNameEl = document.getElementById('clear-map-name');
+    const clearFinalWeaponEl = document.getElementById('clear-final-weapon');
+    const sniperBtn = document.getElementById('btn-sniper');
+    const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
+    const menuReturnBtn = document.getElementById('menu-return-btn');
+
+    // --- ステージ別BGMエンジン (Web Audio API) ---
+    let audioCtx = null;
+    let bgmTimerId = null;
+    let bgmStep = 0;
+    let isMuted = false;
+    let currentBgmMapId = null;
+
+    // MIDIノート番号を周波数(Hz)に変換
+    function midiToFreq(midi) {
+        return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    // 全8ステージのBGMデータ（BPM・波形・メロディ・ベース・ビート）
+    const STAGE_BGMS = {
+        // ネオンシティ：疾走感あるサイバーパンク・シンセ
+        city: {
+            bpm: 136,
+            leadType: 'sawtooth',
+            bassType: 'square',
+            leadVol: 0.065,
+            bassVol: 0.07,
+            beat: true,
+            melody: [69, 0, 72, 76, 74, 0, 72, 71, 69, 0, 64, 67, 69, 71, 72, 0],
+            bass:   [45, 45, 57, 45, 41, 41, 53, 41, 43, 43, 55, 43, 45, 45, 52, 43]
+        },
+        // サイバーフォレスト：軽快で神秘的な森のメロディ
+        forest: {
+            bpm: 118,
+            leadType: 'triangle',
+            bassType: 'sine',
+            leadVol: 0.09,
+            bassVol: 0.09,
+            beat: false,
+            melody: [67, 71, 74, 0, 76, 74, 71, 69, 67, 0, 71, 74, 79, 76, 74, 0],
+            bass:   [43, 0, 50, 0, 48, 0, 55, 0, 45, 0, 52, 0, 43, 0, 50, 0]
+        },
+        // 空：爽快で明るいアップテンポ
+        sky: {
+            bpm: 142,
+            leadType: 'square',
+            bassType: 'triangle',
+            leadVol: 0.055,
+            bassVol: 0.08,
+            beat: true,
+            melody: [72, 76, 79, 84, 0, 79, 76, 79, 74, 77, 81, 79, 76, 0, 74, 0],
+            bass:   [48, 0, 55, 0, 53, 0, 60, 0, 50, 0, 55, 0, 48, 52, 55, 0]
+        },
+        // 砂漠：エキゾチックなアラビアン音階
+        desert: {
+            bpm: 124,
+            leadType: 'sawtooth',
+            bassType: 'triangle',
+            leadVol: 0.06,
+            bassVol: 0.085,
+            beat: true,
+            melody: [64, 65, 68, 69, 71, 69, 68, 65, 64, 0, 68, 65, 64, 62, 64, 0],
+            bass:   [40, 0, 40, 47, 41, 0, 41, 48, 40, 0, 47, 0, 40, 40, 47, 0]
+        },
+        // 宇宙：浮遊感のあるゆったりスペースシンセ
+        space: {
+            bpm: 86,
+            leadType: 'sine',
+            bassType: 'sine',
+            leadVol: 0.09,
+            bassVol: 0.09,
+            beat: false,
+            melody: [74, 0, 81, 0, 79, 0, 76, 0, 72, 0, 79, 0, 77, 0, 74, 0],
+            bass:   [38, 0, 0, 45, 36, 0, 0, 43, 34, 0, 0, 41, 33, 0, 40, 0]
+        },
+        // 北極：透明感のあるクリスタル・ベル風
+        arctic: {
+            bpm: 108,
+            leadType: 'sine',
+            bassType: 'triangle',
+            leadVol: 0.095,
+            bassVol: 0.075,
+            beat: false,
+            melody: [81, 0, 76, 79, 84, 0, 79, 0, 77, 0, 76, 72, 74, 0, 76, 0],
+            bass:   [45, 0, 52, 0, 48, 0, 55, 0, 41, 0, 48, 0, 43, 0, 50, 0]
+        },
+        // 火山：緊迫感のある激しいハードビート
+        volcano: {
+            bpm: 152,
+            leadType: 'sawtooth',
+            bassType: 'sawtooth',
+            leadVol: 0.065,
+            bassVol: 0.075,
+            beat: true,
+            melody: [62, 62, 65, 62, 68, 67, 65, 62, 62, 62, 69, 68, 67, 65, 64, 0],
+            bass:   [38, 38, 38, 41, 38, 38, 44, 43, 38, 38, 38, 41, 36, 36, 37, 37]
+        },
+        // 海：揺らめく水中サウンド
+        ocean: {
+            bpm: 96,
+            leadType: 'sine',
+            bassType: 'sine',
+            leadVol: 0.09,
+            bassVol: 0.09,
+            beat: false,
+            melody: [72, 76, 79, 0, 76, 72, 74, 0, 69, 72, 76, 0, 74, 72, 71, 0],
+            bass:   [48, 0, 55, 0, 45, 0, 52, 0, 41, 0, 48, 0, 43, 0, 50, 0]
+        }
+    };
+
+    function ensureAudioContext() {
+        try {
+            if (!audioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) audioCtx = new AudioCtx();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        } catch (err) {
+            // 音声非対応環境では無音で続行
+        }
+    }
+
+    function playSynthTone(freq, duration, type, volume, startTime) {
+        if (!audioCtx || isMuted || !freq) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.linearRampToValueAtTime(volume, startTime + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.02);
+    }
+
+    function playKickDrum(startTime) {
+        if (!audioCtx || isMuted) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(130, startTime);
+        osc.frequency.exponentialRampToValueAtTime(42, startTime + 0.11);
+
+        gain.gain.setValueAtTime(0.11, startTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.12);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(startTime);
+        osc.stop(startTime + 0.13);
+    }
+
+    function stopBGM() {
+        if (bgmTimerId !== null) {
+            clearInterval(bgmTimerId);
+            bgmTimerId = null;
+        }
+    }
+
+    function startStageBGM(mapId) {
+        currentBgmMapId = mapId;
+        stopBGM();
+        ensureAudioContext();
+        if (!audioCtx || isMuted) return;
+
+        const track = STAGE_BGMS[mapId] || STAGE_BGMS.city;
+        const stepMs = (60 / track.bpm / 2) * 1000; // 8分音符ステップ
+        const stepSec = stepMs / 1000;
+        bgmStep = 0;
+
+        const playStep = () => {
+            if (!audioCtx || isMuted || gameState !== 'playing') return;
+            const now = audioCtx.currentTime;
+            const idx = bgmStep % track.melody.length;
+
+            const leadNote = track.melody[idx];
+            if (leadNote > 0) {
+                playSynthTone(midiToFreq(leadNote), stepSec * 0.9, track.leadType, track.leadVol, now);
+            }
+            const bassNote = track.bass[idx];
+            if (bassNote > 0) {
+                playSynthTone(midiToFreq(bassNote), stepSec * 1.1, track.bassType, track.bassVol, now);
+            }
+            if (track.beat && idx % 4 === 0) {
+                playKickDrum(now);
+            }
+            bgmStep++;
+        };
+
+        playStep();
+        bgmTimerId = setInterval(playStep, stepMs);
+    }
+
+    function playJingle(kind) {
+        ensureAudioContext();
+        if (!audioCtx || isMuted) return;
+        const now = audioCtx.currentTime;
+        const notes = kind === 'clear'
+            ? [60, 64, 67, 72, 76, 79]
+            : [64, 62, 60, 55];
+        notes.forEach((n, i) => {
+            playSynthTone(midiToFreq(n), 0.22, kind === 'clear' ? 'triangle' : 'sawtooth', 0.08, now + i * 0.14);
+        });
+    }
+
+    function toggleBGM() {
+        isMuted = !isMuted;
+        bgmToggleBtn.textContent = isMuted ? '🔇 BGM: OFF' : '🔊 BGM: ON';
+        if (isMuted) {
+            stopBGM();
+        } else if (gameState === 'playing' && currentBgmMapId) {
+            startStageBGM(currentBgmMapId);
+        }
+    }
+
+    bgmToggleBtn.addEventListener('click', toggleBGM);
+
+    // 武器データ（敵を倒すとドロップするキューブで順番に進化）
+    const WEAPONS = [
+        { name: "鉄のパイプ", color: "#cccccc", length: 42, width: 6, glow: "#ffffff" },
+        { name: "ストリートナイフ", color: "#a8b8c8", length: 58, width: 8, glow: "#88ccff" },
+        { name: "クリムゾンブレード", color: "#ff3333", length: 82, width: 10, glow: "#ff0000" },
+        { name: "サンダーエッジ", color: "#ffff33", length: 112, width: 12, glow: "#ffff00" },
+        { name: "ネオン・エクスカリバー", color: "#00ffff", length: 150, width: 15, glow: "#00ffff" },
+        { name: "ダーク・ストロングソード", color: "#9d4edd", length: 195, width: 20, glow: "#c77dff" }
+    ];
+
+    // ステージ（マップ）定義
+    const MAPS = [
+        {
+            id: 'city',
+            icon: '🌃',
+            name: 'ネオンシティ',
+            desc: 'いつもの夜の都会。平らな地面で戦いやすい。',
+            accent: '#00ffff',
+            groundY: 410
+        },
+        {
+            id: 'forest',
+            icon: '🌲',
+            name: 'サイバーフォレスト',
+            desc: 'ちょっとした段差がある森。ジャンプで飛び越えよう。',
+            accent: '#34d399',
+            groundY: 410,
+            steps: [
+                { x: 150, w: 125, h: 34 },
+                { x: 525, w: 130, h: 38 }
+            ]
+        },
+        {
+            id: 'sky',
+            icon: '☁️',
+            name: '空',
+            desc: '雲の上で戦う！雲の間に落ちるとゲームオーバー。',
+            accent: '#7dd3fc',
+            clouds: [
+                { x: 25, y: 360, w: 205, h: 28 },
+                { x: 295, y: 335, w: 210, h: 28 },
+                { x: 570, y: 360, w: 205, h: 28 }
+            ]
+        },
+        {
+            id: 'desert',
+            icon: '🌵',
+            name: '砂漠',
+            desc: 'サボテンに触れるとダメージ！ジャンプで回避しよう。',
+            accent: '#fbbf24',
+            groundY: 410,
+            cacti: [
+                { x: 185, w: 26, h: 46 },
+                { x: 405, w: 28, h: 52 },
+                { x: 610, w: 26, h: 44 }
+            ]
+        },
+        {
+            id: 'space',
+            icon: '🪐',
+            name: '宇宙',
+            desc: '無重力！浮きながら戦おう（▲長押しで上昇）。',
+            accent: '#c084fc',
+            zeroGravity: true
+        },
+        {
+            id: 'arctic',
+            icon: '🧊',
+            name: '北極',
+            desc: '氷河の足場と冷たい海。海に落ちると3秒間凍る！',
+            accent: '#38bdf8',
+            seaY: 392,
+            icebergs: [
+                { x: 10, y: 368, w: 215, h: 42 },
+                { x: 290, y: 356, w: 220, h: 54 },
+                { x: 575, y: 368, w: 215, h: 42 }
+            ]
+        },
+        {
+            id: 'volcano',
+            icon: '🌋',
+            name: '火山',
+            desc: 'たまに火山が噴火！マグマに当たると体力-4！',
+            accent: '#f97316',
+            groundY: 410
+        },
+        {
+            id: 'ocean',
+            icon: '🌊',
+            name: '海',
+            desc: '6秒潜ると息切れで体力-2！▲で海面に出て呼吸しよう。',
+            accent: '#06b6d4',
+            groundY: 410,
+            waterSurfaceY: 96,
+            underwater: true
+        }
+    ];
+
+    // ゲーム状態変数
+    let selectedMapIndex = 0;
+    let gameState = 'title'; // 'title', 'playing', 'gameover', 'gameclear'
+    let score = 0;
+    const TARGET_SCORE = 50; // クリア撃破数
+    const SNIPER_MAX_AMMO = 4; // クールタイムまでに撃てる弾数（4発）
+    const SNIPER_COOLDOWN_FRAMES = 12 * 60; // スナイパーのクールタイム（12秒）
+    const FIXED_STEP_MS = 1000 / 60; // 全デバイス共通の基準速度（1/60秒）
+    let lastFrameTime = 0;
+    let timeAccumulator = 0;
+    let frameCount = 0;
+    let cameraShake = 0;
+    let spawnTimer = 0;
+    let inkBlindTimer = 0; // タコすけのスミで画面が見えなくなるタイマー
+
+    // エンティティリスト
+    let enemies = [];
+    let arrows = []; // スケルトンが放つ矢
+    let playerBullets = []; // スナイパーが放つ弾丸
+    let particles = [];
+    let items = [];
+    let floatingTexts = [];
+    let volcanoHazards = []; // 火山の噴火で降ってくるマグマ弾
+
+    // 火山ステージ用の噴火タイマー
+    let volcanoState = {
+        timer: 240,
+        warningTimer: 0,
+        eruptingTimer: 0
+    };
+
+    // 背景装飾用の事前生成データ
+    const stars = Array.from({ length: 70 }, () => ({
+        x: Math.random() * 800,
+        y: Math.random() * 420,
+        r: Math.random() * 1.8 + 0.5,
+        phase: Math.random() * Math.PI * 2
+    }));
+    const snowFlakes = Array.from({ length: 45 }, () => ({
+        x: Math.random() * 800,
+        y: Math.random() * 450,
+        r: Math.random() * 2 + 1,
+        speed: Math.random() * 1.2 + 0.6
+    }));
+    const bubbles = Array.from({ length: 30 }, () => ({
+        x: Math.random() * 800,
+        y: 110 + Math.random() * 320,
+        r: Math.random() * 4 + 1.5,
+        speed: Math.random() * 0.8 + 0.4
+    }));
+
+    // 入力状態
+    const keys = {
+        left: false,
+        right: false,
+        jump: false,
+        attack: false,
+        sniper: false,
+        shield: false
+    };
+    let jumpJustPressed = false;
+    let attackJustPressed = false;
+    let sniperJustPressed = false;
+
+    // プレイヤーオブジェクト
+    const player = {
+        x: 386,
+        y: 300,
+        w: 28,
+        h: 48,
+        vx: 0,
+        vy: 0,
+        dir: 1,
+        hp: 10,
+        maxHp: 10,
+        weaponIndex: 0,
+        isGrounded: false,
+        isAttacking: false,
+        attackTimer: 0,
+        attackCooldown: 0,
+        sniperTimer: 0,
+        sniperCooldown: 0,
+        sniperAmmo: SNIPER_MAX_AMMO,
+        sniperShotDelay: 0,
+        hitEnemyIds: new Set(),
+        invincibleTimer: 0,
+        frozenTimer: 0, // 北極の海で凍結したときのタイマー（180フレーム = 3秒）
+        breathTimer: 360, // 海ステージの酸素タイマー（360フレーム = 6秒）
+        walkCycle: 0
+    };
+
+    // 現在のマップを取得
+    function getCurrentMap() {
+        return MAPS[selectedMapIndex] || MAPS[0];
+    }
+
+    // --- マップ選択カード描画 ---
+    function renderMapCards() {
+        mapListEl.innerHTML = '';
+        MAPS.forEach((m, idx) => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'map-card' + (idx === selectedMapIndex ? ' selected' : '');
+            card.innerHTML = `
+                <div class="text-sm font-bold text-white flex items-center gap-1">
+                    <span>${m.icon}</span>
+                    <span class="truncate">${m.name}</span>
+                </div>
+                <div class="text-[10px] leading-tight text-gray-300 mt-1">${m.desc}</div>
+            `;
+            card.addEventListener('click', () => {
+                selectedMapIndex = idx;
+                renderMapCards();
+            });
+            mapListEl.appendChild(card);
+        });
+    }
+
+    // --- ユーティリティ関数 ---
+    function rectsOverlap(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function createParticles(x, y, color, count = 10, speed = 4) {
+        for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const spd = (Math.random() * 0.8 + 0.2) * speed;
+            particles.push({
+                x, y,
+                vx: Math.cos(angle) * spd,
+                vy: Math.sin(angle) * spd,
+                life: 18 + Math.random() * 18,
+                maxLife: 36,
+                size: Math.random() * 3.5 + 1.5,
+                color
+            });
+        }
+    }
+
+    function addFloatingText(x, y, text, color = '#ffffff', size = 15) {
+        floatingTexts.push({
+            x, y, text, color, size,
+            life: 48,
+            maxLife: 48
+        });
+    }
+
+    // 現在のマップの足場リストを取得
+    function getPlatforms(map) {
+        const plats = [];
+        if (map.clouds) {
+            for (const c of map.clouds) plats.push({ x: c.x, y: c.y, w: c.w, h: c.h, kind: 'cloud' });
+        }
+        if (map.icebergs) {
+            for (const ice of map.icebergs) plats.push({ x: ice.x, y: ice.y, w: ice.w, h: ice.h, kind: 'ice' });
+        }
+        if (map.steps) {
+            for (const s of map.steps) plats.push({ x: s.x, y: map.groundY - s.h, w: s.w, h: s.h, kind: 'step' });
+        }
+        return plats;
+    }
+
+    // --- ゲーム初期化＆スタート ---
+    function startGame() {
+        const map = getCurrentMap();
+        score = 0;
+        frameCount = 0;
+        cameraShake = 0;
+        spawnTimer = 45;
+        inkBlindTimer = 0;
+        enemies = [];
+        arrows = [];
+        playerBullets = [];
+        particles = [];
+        items = [];
+        floatingTexts = [];
+        volcanoHazards = [];
+        volcanoState = { timer: 210, warningTimer: 0, eruptingTimer: 0 };
+
+        player.w = 28;
+        player.h = 48;
+        player.vx = 0;
+        player.vy = 0;
+        player.dir = 1;
+        player.hp = 10;
+        player.maxHp = 10;
+        player.weaponIndex = 0;
+        player.isGrounded = false;
+        player.isAttacking = false;
+        player.attackTimer = 0;
+        player.attackCooldown = 0;
+        player.sniperTimer = 0;
+        player.sniperCooldown = 0;
+        player.sniperAmmo = SNIPER_MAX_AMMO;
+        player.sniperShotDelay = 0;
+        player.hitEnemyIds.clear();
+        player.invincibleTimer = 0;
+        player.frozenTimer = 0;
+        player.breathTimer = 360; // 6秒（60fps × 6）
+        player.walkCycle = 0;
+
+        // ステージごとの初期配置
+        if (map.zeroGravity) {
+            player.x = 386;
+            player.y = 200;
+        } else if (map.underwater) {
+            player.x = 386;
+            player.y = 220;
+        } else if (map.clouds) {
+            const centerCloud = map.clouds[1];
+            player.x = centerCloud.x + centerCloud.w / 2 - player.w / 2;
+            player.y = centerCloud.y - player.h;
+            player.isGrounded = true;
+        } else if (map.icebergs) {
+            const centerIce = map.icebergs[1];
+            player.x = centerIce.x + centerIce.w / 2 - player.w / 2;
+            player.y = centerIce.y - player.h;
+            player.isGrounded = true;
+        } else {
+            player.x = 386;
+            player.y = map.groundY - player.h;
+            player.isGrounded = true;
+        }
+
+        keys.left = false;
+        keys.right = false;
+        keys.jump = false;
+        keys.attack = false;
+        keys.sniper = false;
+        keys.shield = false;
+        jumpJustPressed = false;
+        attackJustPressed = false;
+        sniperJustPressed = false;
+
+        gameState = 'playing';
+        titleScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        gameclearScreen.classList.add('hidden');
+        mobileControls.classList.remove('hidden');
+        menuReturnBtn.classList.remove('hidden');
+        updateSniperButtonUI();
+        startStageBGM(map.id);
+    }
+
+    // スナイパーボタンのクールタイム・残弾表示更新
+    function updateSniperButtonUI() {
+        if (!sniperBtn) return;
+        if (player.sniperCooldown > 0) {
+            const sec = Math.ceil(player.sniperCooldown / 60);
+            sniperBtn.textContent = `${sec}s`;
+            sniperBtn.style.opacity = '0.45';
+            sniperBtn.style.fontSize = '15px';
+        } else {
+            sniperBtn.textContent = `🔫${player.sniperAmmo}`;
+            sniperBtn.style.opacity = '1';
+            sniperBtn.style.fontSize = '16px';
+        }
+    }
+
+    function showTitleMenu() {
+        gameState = 'title';
+        stopBGM();
+        keys.left = false;
+        keys.right = false;
+        keys.jump = false;
+        keys.attack = false;
+        keys.sniper = false;
+        keys.shield = false;
+        titleScreen.classList.remove('hidden');
+        gameoverScreen.classList.add('hidden');
+        gameclearScreen.classList.add('hidden');
+        mobileControls.classList.add('hidden');
+        menuReturnBtn.classList.add('hidden');
+        renderMapCards();
+    }
+
+    function triggerGameOver(reason = '力尽きてしまった…') {
+        if (gameState !== 'playing') return;
+        gameState = 'gameover';
+        stopBGM();
+        playJingle('gameover');
+        gameoverReasonEl.textContent = reason;
+        finalScoreEl.textContent = score;
+        finalWeaponEl.textContent = WEAPONS[player.weaponIndex].name;
+        gameoverScreen.classList.remove('hidden');
+        mobileControls.classList.add('hidden');
+        menuReturnBtn.classList.add('hidden');
+    }
+
+    function triggerGameClear() {
+        if (gameState !== 'playing') return;
+        gameState = 'gameclear';
+        stopBGM();
+        playJingle('clear');
+        clearMapNameEl.textContent = `${getCurrentMap().icon} ${getCurrentMap().name}`;
+        clearFinalWeaponEl.textContent = WEAPONS[player.weaponIndex].name;
+        gameclearScreen.classList.remove('hidden');
+        mobileControls.classList.add('hidden');
+        menuReturnBtn.classList.add('hidden');
+    }
+
+    // --- プレイヤーへのダメージ処理 ---
+    function damagePlayer(amount, knockbackDir, label = '', deathReason = '敵の攻撃で倒れてしまった…', ignoreInvincible = false) {
+        if (gameState !== 'playing') return;
+        if (!ignoreInvincible && player.invincibleTimer > 0) return;
+
+        player.hp = Math.max(0, player.hp - amount);
+        player.invincibleTimer = 48;
+        cameraShake = Math.min(14, 5 + amount * 2);
+
+        if (knockbackDir !== 0) {
+            player.vx = knockbackDir * 6.5;
+            if (!getCurrentMap().zeroGravity && !getCurrentMap().underwater) {
+                player.vy = -5.5;
+                player.isGrounded = false;
+            }
+        }
+
+        createParticles(player.x + player.w / 2, player.y + player.h / 2, '#ef4444', 16, 4.5);
+        if (label) {
+            addFloatingText(player.x + player.w / 2, player.y - 12, label, '#ff5555', 16);
+        }
+
+        if (player.hp <= 0) {
+            triggerGameOver(deathReason);
+        }
+    }
+
+    // --- プレイヤーの剣の攻撃判定ボックス ---
+    function getAttackHitbox() {
+        const weapon = WEAPONS[player.weaponIndex];
+        const reach = weapon.length;
+        const hitH = Math.max(42, weapon.width * 2.6);
+        const y = player.y + player.h / 2 - hitH / 2;
+        if (player.dir === 1) {
+            return { x: player.x + player.w - 4, y, w: reach, h: hitH };
+        } else {
+            return { x: player.x + 4 - reach, y, w: reach, h: hitH };
+        }
+    }
+
+    // --- プレイヤー更新 ---
+    function updatePlayer(map) {
+        if (player.invincibleTimer > 0) player.invincibleTimer--;
+        if (player.attackCooldown > 0) player.attackCooldown--;
+        if (player.sniperShotDelay > 0) player.sniperShotDelay--;
+        if (player.sniperCooldown > 0) {
+            player.sniperCooldown--;
+            if (player.sniperCooldown === 0) {
+                player.sniperAmmo = SNIPER_MAX_AMMO;
+                addFloatingText(player.x + player.w / 2, player.y - 18, '🔫 リロード完了！(4発)', '#34d399', 15);
+            }
+        }
+        if (player.sniperTimer > 0) player.sniperTimer--;
+        updateSniperButtonUI();
+
+        // 北極ステージ：凍結中のカウントダウン（3秒間動けない）
+        if (player.frozenTimer > 0) {
+            player.frozenTimer--;
+            player.vx = 0;
+            player.vy = 0;
+            player.isAttacking = false;
+            player.sniperTimer = 0;
+            if (player.frozenTimer === 0 && map.icebergs) {
+                // 一番近い氷河の上へ安全に復帰
+                let nearest = map.icebergs[0];
+                let minDist = Infinity;
+                const pcx = player.x + player.w / 2;
+                for (const ice of map.icebergs) {
+                    const d = Math.abs((ice.x + ice.w / 2) - pcx);
+                    if (d < minDist) {
+                        minDist = d;
+                        nearest = ice;
+                    }
+                }
+                player.x = Math.max(nearest.x + 12, Math.min(nearest.x + nearest.w - player.w - 12, pcx - player.w / 2));
+                player.y = nearest.y - player.h;
+                player.isGrounded = true;
+                player.invincibleTimer = 45;
+                createParticles(player.x + player.w / 2, player.y + player.h / 2, '#bae6fd', 18, 5);
+                addFloatingText(player.x + player.w / 2, player.y - 12, '解凍！', '#7dd3fc', 16);
+            }
+            jumpJustPressed = false;
+            attackJustPressed = false;
+            sniperJustPressed = false;
+            return;
+        }
+
+        // 剣攻撃開始
+        if ((attackJustPressed || keys.attack) && player.attackCooldown <= 0 && !keys.shield) {
+            player.isAttacking = true;
+            player.attackTimer = 14;
+            player.attackCooldown = 20;
+            player.hitEnemyIds.clear();
+        }
+        // スナイパー射撃（4発撃つと12秒クールタイム）
+        if ((sniperJustPressed || keys.sniper) && player.sniperCooldown <= 0 && player.sniperShotDelay <= 0 && player.sniperAmmo > 0 && !keys.shield) {
+            player.sniperTimer = 14;
+            player.sniperShotDelay = 16;
+            player.sniperAmmo--;
+            fireSniperBullet(map);
+            if (player.sniperAmmo <= 0) {
+                player.sniperCooldown = SNIPER_COOLDOWN_FRAMES;
+                addFloatingText(player.x + player.w / 2, player.y - 18, '🔫 4発発射！クールタイム開始', '#fcd34d', 15);
+            }
+            updateSniperButtonUI();
+        }
+        if (player.isAttacking) {
+            player.attackTimer--;
+            if (player.attackTimer <= 0) {
+                player.isAttacking = false;
+            }
+        }
+
+        const moveSpeed = keys.shield ? 2.1 : 4.5;
+        const prevY = player.y;
+
+        if (map.zeroGravity) {
+            // 宇宙：無重力浮遊
+            if (keys.left) { player.vx -= 0.45; player.dir = -1; }
+            if (keys.right) { player.vx += 0.45; player.dir = 1; }
+            player.vx *= 0.92;
+            player.vx = Math.max(-5.2, Math.min(5.2, player.vx));
+
+            if (keys.jump) {
+                player.vy -= 0.48; // ▲長押しで上昇
+            } else {
+                player.vy += 0.08; // ゆっくり降下
+            }
+            player.vy *= 0.94;
+            player.vy = Math.max(-4.8, Math.min(3.5, player.vy));
+
+            player.x += player.vx;
+            player.y += player.vy + Math.sin(frameCount * 0.06) * 0.25;
+            player.y = Math.max(16, Math.min(canvas.height - player.h - 16, player.y));
+            player.isGrounded = false;
+        } else if (map.underwater) {
+            // 海：水中移動と6秒呼吸システム
+            if (keys.left) { player.vx -= 0.55; player.dir = -1; }
+            if (keys.right) { player.vx += 0.55; player.dir = 1; }
+            player.vx *= 0.86;
+            player.vx = Math.max(-4.2, Math.min(4.2, player.vx));
+
+            if (keys.jump) {
+                player.vy -= 0.65; // ▲で海面に向かって泳ぐ
+                if (frameCount % 6 === 0) {
+                    createParticles(player.x + player.w / 2, player.y + player.h, '#bae6fd', 2, 1.5);
+                }
+            } else {
+                player.vy += 0.14; // ゆっくり沈む
+            }
+            player.vy *= 0.90;
+            player.vy = Math.max(-5.2, Math.min(3.4, player.vy));
+
+            player.x += player.vx;
+            player.y += player.vy;
+
+            // 海面と海底の制限
+            const topLimit = map.waterSurfaceY - 22;
+            if (player.y < topLimit) {
+                player.y = topLimit;
+                player.vy = 0;
+            }
+            if (player.y + player.h >= map.groundY) {
+                player.y = map.groundY - player.h;
+                player.vy = 0;
+                player.isGrounded = true;
+            } else {
+                player.isGrounded = false;
+            }
+
+            // 呼吸チェック（頭が海面より上に出たら酸素回復）
+            if (player.y <= map.waterSurfaceY - 6) {
+                if (player.breathTimer < 330) {
+                    addFloatingText(player.x + player.w / 2, player.y - 12, 'ぷはっ！呼吸回復！', '#67e8f9', 15);
+                    createParticles(player.x + player.w / 2, map.waterSurfaceY, '#e0f2fe', 10, 3);
+                }
+                player.breathTimer = 360; // 6秒分満タン
+            } else {
+                player.breathTimer--;
+                if (player.breathTimer <= 0) {
+                    damagePlayer(2, 0, '🫧 息切れ! -2', '海の中で息が続かなかった…', true);
+                    player.breathTimer = 360; // ダメージ後に再び6秒カウント
+                }
+            }
+        } else {
+            // 通常重力ステージ（街・森・空・砂漠・北極・火山）
+            const isIce = map.id === 'arctic';
+            if (keys.left) {
+                player.vx = isIce ? Math.max(-moveSpeed, player.vx - 0.55) : -moveSpeed;
+                player.dir = -1;
+            } else if (keys.right) {
+                player.vx = isIce ? Math.min(moveSpeed, player.vx + 0.55) : moveSpeed;
+                player.dir = 1;
+            } else {
+                player.vx *= isIce ? 0.93 : 0.72;
+                if (Math.abs(player.vx) < 0.1) player.vx = 0;
+            }
+
+            // ジャンプ
+            if ((jumpJustPressed || keys.jump) && player.isGrounded) {
+                player.vy = -12.6;
+                player.isGrounded = false;
+                createParticles(player.x + player.w / 2, player.y + player.h, map.accent, 6, 2.5);
+            }
+
+            player.vy += 0.62; // 重力
+            player.x += player.vx;
+            player.y += player.vy;
+            player.isGrounded = false;
+
+            // 足場（雲・氷河・森の段差）との着地・衝突判定
+            const plats = getPlatforms(map);
+            for (const p of plats) {
+                if (p.kind === 'step') {
+                    // 森の段差：上から乗れる＆横から当たったら押し戻す
+                    const overlapX = player.x + player.w > p.x && player.x < p.x + p.w;
+                    if (overlapX && prevY + player.h <= p.y + 8 && player.y + player.h >= p.y && player.vy >= 0) {
+                        player.y = p.y - player.h;
+                        player.vy = 0;
+                        player.isGrounded = true;
+                    } else if (rectsOverlap(player, p)) {
+                        if (player.x + player.w / 2 < p.x + p.w / 2) {
+                            player.x = p.x - player.w;
+                        } else {
+                            player.x = p.x + p.w;
+                        }
+                        player.vx = 0;
+                    }
+                } else {
+                    // 雲・氷河：上から着地できる
+                    const overlapX = player.x + player.w - 4 > p.x && player.x + 4 < p.x + p.w;
+                    if (overlapX && prevY + player.h <= p.y + 12 && player.y + player.h >= p.y && player.vy >= 0) {
+                        player.y = p.y - player.h;
+                        player.vy = 0;
+                        player.isGrounded = true;
+                    }
+                }
+            }
+
+            // 通常の地面
+            if (map.groundY !== undefined && player.y + player.h >= map.groundY) {
+                player.y = map.groundY - player.h;
+                player.vy = 0;
+                player.isGrounded = true;
+            }
+
+            // 空ステージ：下に落ちたらゲームオーバー
+            if (map.id === 'sky' && player.y > canvas.height + 20) {
+                triggerGameOver('雲の隙間から落ちてしまった…');
+                return;
+            }
+
+            // 北極ステージ：海に落ちたら3秒間凍結
+            if (map.id === 'arctic' && player.y + player.h >= map.seaY + 12) {
+                player.y = map.seaY - player.h + 16;
+                player.vx = 0;
+                player.vy = 0;
+                player.frozenTimer = 180; // 3秒（60fps × 3）
+                createParticles(player.x + player.w / 2, map.seaY, '#7dd3fc', 20, 5);
+                addFloatingText(player.x + player.w / 2, player.y - 16, '❄️ 凍った！3秒動けない！', '#38bdf8', 16);
+                cameraShake = 6;
+            }
+
+            // 砂漠ステージ：サボテン判定
+            if (map.cacti) {
+                for (const c of map.cacti) {
+                    const cactusBox = {
+                        x: c.x + 4,
+                        y: map.groundY - c.h + 4,
+                        w: c.w - 8,
+                        h: c.h - 4
+                    };
+                    if (rectsOverlap(player, cactusBox)) {
+                        const kbDir = (player.x + player.w / 2 < c.x + c.w / 2) ? -1 : 1;
+                        damagePlayer(1, kbDir, 'チクッ! -1', 'サボテンのトゲに刺さってしまった…');
+                    }
+                }
+            }
+        }
+
+        // 画面の左右端からはみ出さないように制限
+        player.x = Math.max(0, Math.min(canvas.width - player.w, player.x));
+
+        // 移動中の歩行アニメーション更新
+        if (Math.abs(player.vx) > 0.3) {
+            player.walkCycle += 0.25;
+        }
+
+        jumpJustPressed = false;
+        attackJustPressed = false;
+        sniperJustPressed = false;
+    }
+
+    // --- スナイパーの弾丸を発射 ---
+    function fireSniperBullet(map) {
+        const startX = player.x + player.w / 2 + player.dir * 26;
+        const startY = player.y + 20;
+        const bulletSpeed = map.underwater ? 10.5 : 13.0;
+        let vx = player.dir * bulletSpeed;
+        let vy = 0;
+
+        // 向いている方向にいる一番近い敵へ軽く照準を合わせる
+        let target = null;
+        let minDist = Infinity;
+        for (const e of enemies) {
+            const dx = (e.x + e.w / 2) - startX;
+            const dy = (e.y + e.h / 2) - startY;
+            if ((player.dir === 1 && dx > 0) || (player.dir === -1 && dx < 0)) {
+                const dist = Math.hypot(dx, dy);
+                if (dist < minDist) {
+                    minDist = dist;
+                    target = { dx, dy, dist };
+                }
+            }
+        }
+        if (target && target.dist > 0) {
+            vx = (target.dx / target.dist) * bulletSpeed;
+            vy = (target.dy / target.dist) * bulletSpeed;
+            if (!map.zeroGravity && !map.underwater) {
+                vy = Math.max(-3.2, Math.min(3.2, vy));
+            }
+        }
+
+        playerBullets.push({
+            x: startX,
+            y: startY,
+            vx,
+            vy,
+            w: 16,
+            h: 5,
+            life: 110
+        });
+        createParticles(startX, startY, '#34d399', 7, 3.5);
+        cameraShake = Math.max(cameraShake, 2.5);
+    }
+
+    // --- 敵（ゾンビ・スケルトン・ネコぴ・タコすけ・王オオカミ）スポーン ---
+    function spawnEnemy(map) {
+        const fromLeft = Math.random() < 0.5;
+        const roll = Math.random();
+        // 5%で王オオカミ、13%でタコすけ、24%（回復ハートと同程度）でネコぴ、22%でスケルトン、残りはゾンビ
+        let type = 'zombie';
+        if (roll < 0.05) {
+            type = 'king_wolf';
+        } else if (roll < 0.18) {
+            type = 'takosuke';
+        } else if (roll < 0.42) {
+            type = 'nekopi';
+        } else if (roll < 0.64) {
+            type = 'skeleton';
+        }
+
+        const isKingWolf = type === 'king_wolf';
+        const isTakosuke = type === 'takosuke';
+        const isNekopi = type === 'nekopi';
+        const isSkeleton = type === 'skeleton';
+        const w = isKingWolf ? 48 : (isTakosuke ? 34 : (isNekopi ? 34 : 28));
+        const h = isKingWolf ? 40 : (isTakosuke ? 38 : (isNekopi ? 30 : 48));
+        let x = fromLeft ? -w : canvas.width;
+        let y = 300;
+
+        if (map.zeroGravity) {
+            x = fromLeft ? -w : canvas.width;
+            y = 50 + Math.random() * 320;
+        } else if (map.underwater) {
+            x = fromLeft ? -w : canvas.width;
+            y = map.waterSurfaceY + 25 + Math.random() * (map.groundY - map.waterSurfaceY - h - 30);
+        } else if (map.clouds) {
+            const p = fromLeft ? map.clouds[0] : map.clouds[map.clouds.length - 1];
+            x = fromLeft ? p.x + 8 : p.x + p.w - w - 8;
+            y = p.y - h;
+        } else if (map.icebergs) {
+            const p = fromLeft ? map.icebergs[0] : map.icebergs[map.icebergs.length - 1];
+            x = fromLeft ? p.x + 8 : p.x + p.w - w - 8;
+            y = p.y - h;
+        } else {
+            y = map.groundY - h;
+        }
+
+        const baseSpeed = isKingWolf
+            ? 2.15 + Math.random() * 0.65 // 王オオカミは素早く迫る
+            : isTakosuke
+                ? 1.5 + Math.random() * 0.8 // タコすけはふわふわ移動
+                : isNekopi
+                    ? 1.95 + Math.random() * 0.85 // ネコぴは猫らしく身軽に走る
+                    : isSkeleton
+                        ? 1.15 + Math.random() * 0.9 // スケルトンは少し慎重に動く
+                        : 1.4 + Math.random() * 1.3; // ゾンビの速度
+        // 王オオカミは6発（HP6）、ネコぴは4発（HP4）、タコすけは1発
+        const hp = isKingWolf ? 6 : (isNekopi ? 4 : (isTakosuke ? 1 : (score >= 30 ? 2 : 1)));
+
+        enemies.push({
+            id: Math.random().toString(36).slice(2) + frameCount,
+            type,
+            x, y, w, h,
+            vx: 0, vy: 0,
+            speed: baseSpeed,
+            dir: fromLeft ? 1 : -1,
+            hp, maxHp: hp,
+            isGrounded: !map.zeroGravity && !map.underwater,
+            knockbackTimer: 0,
+            jumpLockTimer: 0,
+            shootCooldown: 70 + Math.floor(Math.random() * 60),
+            bowDrawTimer: 0,
+            inkCooldown: 85 + Math.floor(Math.random() * 65),
+            inkChargeTimer: 0,
+            walkCycle: Math.random() * Math.PI * 2,
+            floatPhase: Math.random() * Math.PI * 2
+        });
+
+        // 王オオカミ出現時のレア演出
+        if (isKingWolf) {
+            addFloatingText(canvas.width / 2, 108, '👑 レア強敵！王オオカミ出現！！', '#facc15', 20);
+            cameraShake = Math.max(cameraShake, 6);
+        }
+    }
+
+    // --- 敵撃破時のドロップ処理 ---
+    function handleEnemyDefeat(e, map) {
+        score++;
+        const cx = e.x + e.w / 2;
+        const cy = e.y + e.h / 2;
+        const defeatColor = e.type === 'king_wolf'
+            ? '#facc15'
+            : e.type === 'takosuke'
+                ? '#fb7185'
+                : e.type === 'nekopi'
+                    ? '#fb923c'
+                    : (e.type === 'skeleton' ? '#f8fafc' : '#84cc16');
+        createParticles(cx, cy, defeatColor, e.type === 'king_wolf' ? 30 : 18, e.type === 'king_wolf' ? 6.5 : 5);
+        addFloatingText(
+            cx,
+            cy - 10,
+            e.type === 'king_wolf' ? '👑 王オオカミ撃破!!' : '撃破!',
+            e.type === 'king_wolf' ? '#facc15' : '#fde047',
+            e.type === 'king_wolf' ? 18 : 14
+        );
+
+        // 50体撃破でクリア
+        if (score >= TARGET_SCORE) {
+            triggerGameClear();
+            return;
+        }
+
+        // アイテムドロップ（武器進化キューブ・回復🩷）
+        const canUpgradeWeapon = player.weaponIndex < WEAPONS.length - 1;
+        const needsHeal = player.hp < player.maxHp;
+
+        if (e.type === 'king_wolf' && needsHeal) {
+            items.push({
+                type: 'heal',
+                x: cx - 10,
+                y: cy - 10,
+                w: 22,
+                h: 22,
+                vy: -4,
+                life: 540,
+                floatPhase: Math.random() * Math.PI * 2
+            });
+        } else if (canUpgradeWeapon && (score % 6 === 0 || Math.random() < 0.16)) {
+            items.push({
+                type: 'weapon',
+                x: cx - 10,
+                y: cy - 10,
+                w: 20,
+                h: 20,
+                vy: -4.5,
+                life: 540,
+                floatPhase: Math.random() * Math.PI * 2
+            });
+        } else if (needsHeal && Math.random() < 0.24) {
+            items.push({
+                type: 'heal',
+                x: cx - 10,
+                y: cy - 10,
+                w: 22,
+                h: 22,
+                vy: -4,
+                life: 540,
+                floatPhase: Math.random() * Math.PI * 2
+            });
+        }
+    }
+
+    // --- 敵（ゾンビ＆スケルトン＆タコすけ＆王オオカミ）更新 ---
+    function updateEnemies(map) {
+        // 敵スポーン管理
+        spawnTimer--;
+        if (spawnTimer <= 0 && enemies.length < 7) {
+            spawnEnemy(map);
+            spawnTimer = Math.max(48, 105 - score);
+        }
+
+        const atkBox = player.isAttacking ? getAttackHitbox() : null;
+        const plats = getPlatforms(map);
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            const isSkeleton = e.type === 'skeleton';
+            const isTakosuke = e.type === 'takosuke';
+            e.walkCycle += 0.14;
+            if (e.knockbackTimer > 0) e.knockbackTimer--;
+            if (e.jumpLockTimer > 0) e.jumpLockTimer--;
+
+            const dx = (player.x + player.w / 2) - (e.x + e.w / 2);
+            const dyToPlayer = (player.y + player.h / 2) - (e.y + e.h / 2);
+            const absDx = Math.abs(dx);
+            if (e.knockbackTimer <= 0 && e.jumpLockTimer <= 0) {
+                e.dir = dx >= 0 ? 1 : -1;
+            }
+
+            // タコすけのスミ吐き行動（ダメージなし・画面全体を見えなくする）
+            if (isTakosuke && e.knockbackTimer <= 0) {
+                if (e.inkChargeTimer > 0) {
+                    e.inkChargeTimer--;
+                    if (e.inkChargeTimer === 0) {
+                        inkBlindTimer = 210; // 約3.5秒間スミで視界を覆う
+                        createParticles(e.x + e.w / 2, e.y + e.h / 2, '#111827', 24, 6);
+                        addFloatingText(e.x + e.w / 2, e.y - 12, '🐙 ブシュッ！スミ攻撃！', '#c084fc', 16);
+                        cameraShake = Math.max(cameraShake, 4);
+                        e.inkCooldown = 210 + Math.floor(Math.random() * 90);
+                    }
+                } else {
+                    e.inkCooldown--;
+                    const inScreen = e.x > 25 && e.x + e.w < canvas.width - 25;
+                    if (e.inkCooldown <= 0 && inScreen) {
+                        e.inkChargeTimer = 28; // スミを吐く前の予備動作
+                    }
+                }
+            }
+
+            // スケルトンの弓矢遠距離攻撃
+            if (isSkeleton && e.knockbackTimer <= 0) {
+                if (e.bowDrawTimer > 0) {
+                    e.bowDrawTimer--;
+                    if (e.bowDrawTimer === 0) {
+                        const arrowSpeed = map.underwater ? 4.8 : 6.2;
+                        const startX = e.x + e.w / 2 + e.dir * 14;
+                        const startY = e.y + 20;
+                        const dist = Math.hypot(dx, dyToPlayer) || 1;
+                        let vx = (dx / dist) * arrowSpeed;
+                        let vy = (dyToPlayer / dist) * arrowSpeed;
+                        if (!map.zeroGravity && !map.underwater) {
+                            vy = Math.max(-1.6, Math.min(1.6, vy));
+                        }
+                        arrows.push({
+                            x: startX,
+                            y: startY,
+                            vx,
+                            vy,
+                            w: 18,
+                            h: 6,
+                            life: 200
+                        });
+                        createParticles(startX, startY, '#fde68a', 5, 2);
+                        e.shootCooldown = 115 + Math.floor(Math.random() * 55);
+                    }
+                } else {
+                    e.shootCooldown--;
+                    const inScreen = e.x > 10 && e.x + e.w < canvas.width - 10;
+                    if (e.shootCooldown <= 0 && inScreen && absDx < 420) {
+                        e.bowDrawTimer = 26;
+                    }
+                }
+            }
+
+            const prevY = e.y;
+
+            if (map.zeroGravity) {
+                // 宇宙：無重力で浮きながら追尾
+                const dist = Math.hypot(dx, dyToPlayer) || 1;
+                if (e.knockbackTimer <= 0) {
+                    const moveFactor = ((isSkeleton || isTakosuke) && dist < 210) ? 0 : 1;
+                    e.vx += ((dx / dist) * e.speed * moveFactor - e.vx) * 0.08;
+                    e.vy += ((dyToPlayer / dist) * e.speed - e.vy) * 0.08;
+                } else {
+                    e.vx *= 0.92;
+                    e.vy *= 0.92;
+                }
+                e.x += e.vx;
+                e.y += e.vy + Math.sin(frameCount * 0.07 + e.floatPhase) * 0.4;
+                e.y = Math.max(16, Math.min(canvas.height - e.h - 16, e.y));
+            } else if (map.underwater) {
+                // 海：水中を泳いで追尾
+                const dist = Math.hypot(dx, dyToPlayer) || 1;
+                if (e.knockbackTimer <= 0) {
+                    const moveFactor = ((isSkeleton || isTakosuke) && dist < 210) ? 0 : 1;
+                    e.vx += ((dx / dist) * (e.speed * 0.9) * moveFactor - e.vx) * 0.08;
+                    e.vy += ((dyToPlayer / dist) * (e.speed * 0.9) - e.vy) * 0.08;
+                } else {
+                    e.vx *= 0.9;
+                    e.vy *= 0.9;
+                }
+                e.x += e.vx;
+                e.y += e.vy + Math.sin(frameCount * 0.06 + e.floatPhase) * 0.35;
+                e.y = Math.max(map.waterSurfaceY + 2, Math.min(map.groundY - e.h, e.y));
+            } else {
+                // 通常重力マップ
+                if (e.knockbackTimer <= 0) {
+                    if (e.jumpLockTimer > 0) {
+                        e.vx = e.dir * Math.max(e.speed, 4.4);
+                    } else if (isTakosuke && (e.inkChargeTimer > 0 || (absDx < 190 && e.x > 25 && e.x + e.w < canvas.width - 25))) {
+                        e.vx *= 0.75;
+                    } else if (isSkeleton && (e.bowDrawTimer > 0 || (absDx < 220 && e.x > 20 && e.x + e.w < canvas.width - 20))) {
+                        e.vx *= 0.7;
+                    } else {
+                        e.vx = e.dir * e.speed;
+                    }
+                } else {
+                    e.vx *= 0.9;
+                }
+
+                // 森の段差や砂漠のサボテンをジャンプして越える
+                if (e.isGrounded && e.knockbackTimer <= 0) {
+                    if (map.steps) {
+                        for (const s of map.steps) {
+                            const nearLeft = e.dir === 1 && e.x + e.w >= s.x - 10 && e.x + e.w <= s.x + 8;
+                            const nearRight = e.dir === -1 && e.x <= s.x + s.w + 10 && e.x >= s.x + s.w - 8;
+                            if (nearLeft || nearRight) {
+                                e.vy = -10.5;
+                                e.isGrounded = false;
+                            }
+                        }
+                    }
+                    if (map.cacti) {
+                        for (const c of map.cacti) {
+                            const nearLeft = e.dir === 1 && e.x + e.w >= c.x - 14 && e.x + e.w <= c.x + 6;
+                            const nearRight = e.dir === -1 && e.x <= c.x + c.w + 14 && e.x >= c.x + c.w - 6;
+                            if (nearLeft || nearRight) {
+                                e.vy = -11.2;
+                                e.isGrounded = false;
+                            }
+                        }
+                    }
+                }
+
+                // 空・北極：雲や氷河の端に来たら絶対に落ちずに飛び越える
+                const gapPlatforms = map.clouds || map.icebergs;
+                if (gapPlatforms && e.isGrounded && e.knockbackTimer <= 0) {
+                    const currentPlat = gapPlatforms.find(p => e.x + e.w > p.x && e.x < p.x + p.w && Math.abs((e.y + e.h) - p.y) < 10);
+                    if (currentPlat) {
+                        const atRightEdge = e.dir === 1 && e.x + e.w >= currentPlat.x + currentPlat.w - 8;
+                        const atLeftEdge = e.dir === -1 && e.x <= currentPlat.x + 8;
+                        const hasNextRight = gapPlatforms.some(p => p.x > currentPlat.x + currentPlat.w - 5);
+                        const hasNextLeft = gapPlatforms.some(p => p.x + p.w < currentPlat.x + 5);
+
+                        if (atRightEdge) {
+                            if (hasNextRight) {
+                                e.vy = -12.2;
+                                e.vx = 4.6;
+                                e.isGrounded = false;
+                                e.jumpLockTimer = 34;
+                            } else {
+                                e.vx = 0;
+                                e.x = currentPlat.x + currentPlat.w - e.w - 4;
+                            }
+                        } else if (atLeftEdge) {
+                            if (hasNextLeft) {
+                                e.vy = -12.2;
+                                e.vx = -4.6;
+                                e.isGrounded = false;
+                                e.jumpLockTimer = 34;
+                            } else {
+                                e.vx = 0;
+                                e.x = currentPlat.x + 4;
+                            }
+                        }
+                    }
+                }
+
+                e.vy += 0.6;
+                e.x += e.vx;
+                e.y += e.vy;
+                e.isGrounded = false;
+
+                // 足場との着地判定
+                for (const p of plats) {
+                    const overlapX = e.x + e.w - 4 > p.x && e.x + 4 < p.x + p.w;
+                    if (overlapX && prevY + e.h <= p.y + 12 && e.y + e.h >= p.y && e.vy >= 0) {
+                        e.y = p.y - e.h;
+                        e.vy = 0;
+                        e.isGrounded = true;
+                        e.jumpLockTimer = 0;
+                    }
+                }
+
+                // 通常地面
+                if (map.groundY !== undefined && e.y + e.h >= map.groundY) {
+                    e.y = map.groundY - e.h;
+                    e.vy = 0;
+                    e.isGrounded = true;
+                }
+
+                // 空・北極の緊急復帰ジャンプ（盾で弾かれても絶対に落ちたり凍ったりしない）
+                if (gapPlatforms) {
+                    const dangerY = map.seaY ? map.seaY - 12 : 382;
+                    if (e.y + e.h >= dangerY) {
+                        let nearest = gapPlatforms[0];
+                        let minDist = Infinity;
+                        for (const p of gapPlatforms) {
+                            const d = Math.abs((p.x + p.w / 2) - (e.x + e.w / 2));
+                            if (d < minDist) { minDist = d; nearest = p; }
+                        }
+                        const toCenter = (nearest.x + nearest.w / 2) - (e.x + e.w / 2);
+                        e.dir = toCenter >= 0 ? 1 : -1;
+                        e.vy = -13.0;
+                        e.vx = Math.max(-5.2, Math.min(5.2, toCenter * 0.06));
+                        e.knockbackTimer = 0;
+                        e.jumpLockTimer = 26;
+                        e.y = dangerY - e.h - 2;
+                    }
+                }
+            }
+
+            // プレイヤーの剣による攻撃判定
+            if (atkBox && !player.hitEnemyIds.has(e.id) && rectsOverlap(atkBox, e)) {
+                player.hitEnemyIds.add(e.id);
+                e.hp--;
+                e.knockbackTimer = 14;
+                e.bowDrawTimer = 0;
+                e.inkChargeTimer = 0;
+                e.vx = player.dir * 7;
+                if (!map.zeroGravity && !map.underwater) {
+                    e.vy = -4.5;
+                    e.isGrounded = false;
+                }
+                cameraShake = 5;
+                createParticles(e.x + e.w / 2, e.y + e.h / 2, WEAPONS[player.weaponIndex].glow, 12, 4.5);
+
+                if (e.hp <= 0) {
+                    handleEnemyDefeat(e, map);
+                    enemies.splice(i, 1);
+                    continue;
+                } else {
+                    addFloatingText(e.x + e.w / 2, e.y - 10, 'HIT!', '#ffffff', 14);
+                }
+            }
+
+            // 敵とプレイヤーの接触判定（攻撃＆盾ガード）
+            if (rectsOverlap(player, e)) {
+                if (isTakosuke) {
+                    // タコすけは攻撃できない（接触してもダメージなし）
+                    if (keys.shield && player.frozenTimer <= 0) {
+                        const pushDir = (e.x + e.w / 2 >= player.x + player.w / 2) ? 1 : -1;
+                        e.vx = pushDir * 7.5;
+                        e.knockbackTimer = 16;
+                    }
+                } else if (keys.shield && player.frozenTimer <= 0) {
+                    const pushDir = (e.x + e.w / 2 >= player.x + player.w / 2) ? 1 : -1;
+                    e.vx = pushDir * 8.5;
+                    if (!map.zeroGravity && !map.underwater) {
+                        e.vy = -6;
+                        e.isGrounded = false;
+                    }
+                    e.knockbackTimer = 20;
+                    createParticles(player.x + player.w / 2 + player.dir * 16, player.y + player.h / 2, '#38bdf8', 14, 4.5);
+                    addFloatingText(player.x + player.w / 2, player.y - 12, 'GUARD!', '#38bdf8', 17);
+                    cameraShake = 4;
+                } else {
+                    const kbDir = (player.x + player.w / 2 < e.x + e.w / 2) ? -1 : 1;
+                    if (e.type === 'king_wolf') {
+                        damagePlayer(4, kbDir, '🐺 王オオカミの牙! -4', '王オオカミの強烈な攻撃で倒れてしまった…');
+                    } else if (e.type === 'nekopi') {
+                        damagePlayer(2, kbDir, '🐱 ネコぴのひっかき! -2', 'ネコぴのひっかきで倒れてしまった…');
+                    } else {
+                        damagePlayer(1, kbDir, isSkeleton ? 'コツン! -1' : 'ガブッ! -1');
+                    }
+                }
+            }
+        }
+    }
+
+    // --- スケルトンの矢の更新 ---
+    function updateArrows(map) {
+        for (let i = arrows.length - 1; i >= 0; i--) {
+            const a = arrows[i];
+            a.x += a.vx;
+            a.y += a.vy;
+            a.life--;
+
+            const arrowRect = { x: a.x - a.w / 2, y: a.y - a.h / 2, w: a.w, h: a.h };
+
+            // プレイヤーへの命中＆盾ガード判定
+            if (rectsOverlap(player, arrowRect)) {
+                if (keys.shield && player.frozenTimer <= 0) {
+                    createParticles(a.x, a.y, '#38bdf8', 12, 4.5);
+                    addFloatingText(player.x + player.w / 2, player.y - 14, 'ARROW GUARD!', '#38bdf8', 16);
+                    cameraShake = 3;
+                } else {
+                    const kbDir = a.vx >= 0 ? 1 : -1;
+                    damagePlayer(1, kbDir, '🏹 矢が命中! -1', 'スケルトンの矢に射抜かれてしまった…');
+                }
+                arrows.splice(i, 1);
+                continue;
+            }
+
+            // 森の段差や地面・画面外で消滅
+            let hitWall = false;
+            if (map.steps) {
+                for (const s of map.steps) {
+                    const stepRect = { x: s.x, y: map.groundY - s.h, w: s.w, h: s.h };
+                    if (rectsOverlap(arrowRect, stepRect)) {
+                        hitWall = true;
+                        break;
+                    }
+                }
+            }
+            if (map.groundY !== undefined && a.y >= map.groundY) hitWall = true;
+
+            if (hitWall || a.life <= 0 || a.x < -30 || a.x > canvas.width + 30 || a.y < -30 || a.y > canvas.height + 30) {
+                if (hitWall) createParticles(a.x, a.y, '#e2e8f0', 5, 2.5);
+                arrows.splice(i, 1);
+            }
+        }
+    }
+
+    // --- スナイパーの弾丸の更新 ---
+    function updatePlayerBullets(map) {
+        for (let i = playerBullets.length - 1; i >= 0; i--) {
+            const b = playerBullets[i];
+            b.x += b.vx;
+            b.y += b.vy;
+            b.life--;
+
+            const bulletRect = { x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h };
+            let hitSomething = false;
+
+            // 敵への命中判定
+            for (let j = enemies.length - 1; j >= 0; j--) {
+                const e = enemies[j];
+                if (rectsOverlap(bulletRect, e)) {
+                    e.hp--;
+                    e.knockbackTimer = 12;
+                    e.bowDrawTimer = 0;
+                    e.inkChargeTimer = 0;
+                    e.vx = (b.vx >= 0 ? 1 : -1) * 6;
+                    if (!map.zeroGravity && !map.underwater) {
+                        e.vy = -3.8;
+                        e.isGrounded = false;
+                    }
+                    cameraShake = Math.max(cameraShake, 4);
+                    createParticles(b.x, b.y, '#34d399', 12, 4.5);
+
+                    if (e.hp <= 0) {
+                        handleEnemyDefeat(e, map);
+                        enemies.splice(j, 1);
+                    } else {
+                        addFloatingText(e.x + e.w / 2, e.y - 10, 'SNIPE!', '#6ee7b7', 14);
+                    }
+                    hitSomething = true;
+                    break;
+                }
+            }
+
+            // 森の段差や地面との衝突
+            if (!hitSomething && map.steps) {
+                for (const s of map.steps) {
+                    const stepRect = { x: s.x, y: map.groundY - s.h, w: s.w, h: s.h };
+                    if (rectsOverlap(bulletRect, stepRect)) {
+                        createParticles(b.x, b.y, '#34d399', 6, 2.5);
+                        hitSomething = true;
+                        break;
+                    }
+                }
+            }
+            if (!hitSomething && map.groundY !== undefined && b.y >= map.groundY) {
+                createParticles(b.x, b.y, '#34d399', 6, 2.5);
+                hitSomething = true;
+            }
+
+            if (hitSomething || b.life <= 0 || b.x < -30 || b.x > canvas.width + 30 || b.y < -30 || b.y > canvas.height + 30) {
+                playerBullets.splice(i, 1);
+            }
+        }
+    }
+
+    // --- アイテム（武器進化＆回復🩷）の更新 ---
+    function updateItems(map) {
+        const plats = getPlatforms(map);
+
+        for (let i = items.length - 1; i >= 0; i--) {
+            const it = items[i];
+            it.life--;
+
+            if (map.zeroGravity || map.underwater) {
+                it.y += Math.sin(frameCount * 0.08 + it.floatPhase) * 0.45;
+            } else {
+                const prevY = it.y;
+                it.vy += 0.35;
+                it.y += it.vy;
+
+                for (const p of plats) {
+                    const overlapX = it.x + it.w > p.x && it.x < p.x + p.w;
+                    if (overlapX && prevY + it.h <= p.y + 10 && it.y + it.h >= p.y && it.vy >= 0) {
+                        it.y = p.y - it.h;
+                        it.vy = 0;
+                    }
+                }
+                if (map.groundY !== undefined && it.y + it.h >= map.groundY) {
+                    it.y = map.groundY - it.h;
+                    it.vy = 0;
+                }
+            }
+
+            // プレイヤーが取得
+            if (rectsOverlap(player, it)) {
+                if (it.type === 'weapon') {
+                    if (player.weaponIndex < WEAPONS.length - 1) {
+                        player.weaponIndex++;
+                        const w = WEAPONS[player.weaponIndex];
+                        addFloatingText(player.x + player.w / 2, player.y - 20, `⚔️ ${w.name} 獲得!`, w.glow, 16);
+                        createParticles(player.x + player.w / 2, player.y + player.h / 2, w.glow, 22, 5.5);
+                    }
+                } else if (it.type === 'heal') {
+                    player.hp = Math.min(player.maxHp, player.hp + 2);
+                    addFloatingText(player.x + player.w / 2, player.y - 20, '🩷 HP +2 回復!', '#f472b6', 16);
+                    createParticles(player.x + player.w / 2, player.y + player.h / 2, '#f472b6', 16, 4);
+                }
+                items.splice(i, 1);
+                continue;
+            }
+
+            if (it.life <= 0 || it.y > canvas.height + 40) {
+                items.splice(i, 1);
+            }
+        }
+    }
+
+    // --- 火山ステージの噴火ギミック ---
+    function updateVolcano(map) {
+        if (map.id !== 'volcano') return;
+
+        if (volcanoState.warningTimer > 0) {
+            volcanoState.warningTimer--;
+            cameraShake = Math.max(cameraShake, 2.5);
+            if (volcanoState.warningTimer === 0) {
+                volcanoState.eruptingTimer = 75;
+                cameraShake = 10;
+                addFloatingText(400, 125, '🌋 噴火発生！！', '#fb923c', 22);
+            }
+        } else if (volcanoState.eruptingTimer > 0) {
+            volcanoState.eruptingTimer--;
+            if (volcanoState.eruptingTimer % 16 === 0) {
+                // 火口（中央 x=400, y=155）からマグマ弾を発射
+                const targetX = 80 + Math.random() * 640;
+                const vx = (targetX - 400) / 55;
+                volcanoHazards.push({
+                    x: 400,
+                    y: 155,
+                    vx,
+                    vy: -6.5 - Math.random() * 2.5,
+                    r: 13
+                });
+                createParticles(400, 155, '#fb923c', 12, 5);
+            }
+            if (volcanoState.eruptingTimer === 0) {
+                volcanoState.timer = 260 + Math.floor(Math.random() * 120);
+            }
+        } else {
+            volcanoState.timer--;
+            if (volcanoState.timer <= 0) {
+                volcanoState.warningTimer = 70;
+                addFloatingText(400, 130, '🌋 噴火が来る！', '#fde047', 20);
+            }
+        }
+
+        // マグマ弾の移動＆当たり判定
+        for (let i = volcanoHazards.length - 1; i >= 0; i--) {
+            const m = volcanoHazards[i];
+            m.vy += 0.24;
+            m.x += m.vx;
+            m.y += m.vy;
+
+            if (frameCount % 3 === 0) {
+                createParticles(m.x, m.y, '#f97316', 1, 1.5);
+            }
+
+            const mBox = { x: m.x - m.r, y: m.y - m.r, w: m.r * 2, h: m.r * 2 };
+            if (rectsOverlap(player, mBox)) {
+                if (keys.shield && player.frozenTimer <= 0) {
+                    createParticles(m.x, m.y, '#38bdf8', 18, 5);
+                    addFloatingText(player.x + player.w / 2, player.y - 16, 'MAGMA GUARD!', '#38bdf8', 17);
+                    cameraShake = 6;
+                } else {
+                    const kb = m.x < player.x + player.w / 2 ? 1 : -1;
+                    damagePlayer(4, kb, '🌋 マグマ直撃! -4', '火山の噴火に巻き込まれてしまった…');
+                }
+                volcanoHazards.splice(i, 1);
+                continue;
+            }
+
+            if (m.y >= map.groundY) {
+                createParticles(m.x, map.groundY, '#f97316', 12, 4);
+                volcanoHazards.splice(i, 1);
+            }
+        }
+    }
+
+    // --- パーティクル＆フローティングテキスト更新 ---
+    function updateEffects() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life--;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const t = floatingTexts[i];
+            t.y -= 0.9;
+            t.life--;
+            if (t.life <= 0) floatingTexts.splice(i, 1);
+        }
+        if (cameraShake > 0) cameraShake = Math.max(0, cameraShake - 0.5);
+    }
+
+    // --- 背景装飾（雪・泡）の一定速度更新 ---
+    function updateBackgroundEffects(map) {
+        if (map.id === 'arctic') {
+            for (const sf of snowFlakes) {
+                sf.y = (sf.y + sf.speed) % canvas.height;
+            }
+        } else if (map.id === 'ocean') {
+            for (const b of bubbles) {
+                b.y -= b.speed;
+                if (b.y < map.waterSurfaceY + 5) b.y = map.groundY - 10;
+            }
+        }
+    }
+
+    // --- 背景と地形の描画 ---
+    function drawBackgroundAndTerrain(map) {
+        if (map.id === 'city') {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#070b1e');
+            grad.addColorStop(1, '#1a103c');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 背景のネオンビル群
+            const buildings = [
+                { x: 20, w: 70, h: 210 }, { x: 110, w: 90, h: 270 }, { x: 220, w: 65, h: 180 },
+                { x: 310, w: 110, h: 300 }, { x: 450, w: 80, h: 230 }, { x: 560, w: 100, h: 280 },
+                { x: 685, w: 95, h: 220 }
+            ];
+            for (const b of buildings) {
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(b.x, map.groundY - b.h, b.w, b.h);
+                ctx.strokeStyle = 'rgba(0, 255, 255, 0.28)';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(b.x, map.groundY - b.h, b.w, b.h);
+                ctx.fillStyle = 'rgba(0, 255, 255, 0.22)';
+                for (let wy = map.groundY - b.h + 16; wy < map.groundY - 20; wy += 24) {
+                    for (let wx = b.x + 12; wx < b.x + b.w - 16; wx += 20) {
+                        ctx.fillRect(wx, wy, 9, 12);
+                    }
+                }
+            }
+            // 地面
+            ctx.fillStyle = '#111827';
+            ctx.fillRect(0, map.groundY, canvas.width, canvas.height - map.groundY);
+            ctx.fillStyle = '#00ffff';
+            ctx.fillRect(0, map.groundY, canvas.width, 3);
+        } else if (map.id === 'forest') {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#042f2e');
+            grad.addColorStop(1, '#064e3b');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 木々
+            for (let tx = 40; tx < 800; tx += 110) {
+                ctx.fillStyle = '#3f2e21';
+                ctx.fillRect(tx - 8, map.groundY - 120, 16, 120);
+                ctx.fillStyle = '#059669';
+                ctx.beginPath();
+                ctx.moveTo(tx, map.groundY - 210);
+                ctx.lineTo(tx - 48, map.groundY - 105);
+                ctx.lineTo(tx + 48, map.groundY - 105);
+                ctx.closePath();
+                ctx.fill();
+            }
+            // 地面
+            ctx.fillStyle = '#14532d';
+            ctx.fillRect(0, map.groundY, canvas.width, canvas.height - map.groundY);
+            ctx.fillStyle = '#34d399';
+            ctx.fillRect(0, map.groundY, canvas.width, 4);
+
+            // 段差
+            for (const s of map.steps) {
+                const sy = map.groundY - s.h;
+                ctx.fillStyle = '#3f6212';
+                ctx.fillRect(s.x, sy, s.w, s.h);
+                ctx.fillStyle = '#4ade80';
+                ctx.fillRect(s.x, sy, s.w, 6);
+                ctx.strokeStyle = '#166534';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(s.x, sy, s.w, s.h);
+            }
+        } else if (map.id === 'sky') {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#0284c7');
+            grad.addColorStop(0.65, '#38bdf8');
+            grad.addColorStop(1, '#bae6fd');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 太陽
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+            ctx.beginPath();
+            ctx.arc(690, 80, 38, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 雲の足場
+            for (const c of map.clouds) {
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.roundRect(c.x, c.y, c.w, c.h, 14);
+                ctx.fill();
+                // モコモコ装飾
+                for (let cx = c.x + 24; cx < c.x + c.w - 16; cx += 34) {
+                    ctx.beginPath();
+                    ctx.arc(cx, c.y + 4, 18, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.fillStyle = '#e0f2fe';
+                ctx.fillRect(c.x + 10, c.y + c.h - 7, c.w - 20, 5);
+            }
+        } else if (map.id === 'desert') {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#ea580c');
+            grad.addColorStop(0.55, '#f59e0b');
+            grad.addColorStop(1, '#fde68a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // ピラミッド
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.moveTo(140, map.groundY);
+            ctx.lineTo(260, 250);
+            ctx.lineTo(380, map.groundY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#92400e';
+            ctx.beginPath();
+            ctx.moveTo(500, map.groundY);
+            ctx.lineTo(640, 215);
+            ctx.lineTo(780, map.groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // 砂の地面
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(0, map.groundY, canvas.width, canvas.height - map.groundY);
+            ctx.fillStyle = '#fcd34d';
+            ctx.fillRect(0, map.groundY, canvas.width, 4);
+
+            // サボテン
+            for (const c of map.cacti) {
+                const cy = map.groundY - c.h;
+                ctx.fillStyle = '#15803d';
+                ctx.beginPath();
+                ctx.roundRect(c.x + 6, cy, c.w - 12, c.h, 6);
+                ctx.fill();
+                // 左右の枝
+                ctx.fillRect(c.x, cy + 12, 8, 6);
+                ctx.fillRect(c.x, cy + 6, 5, 12);
+                ctx.fillRect(c.x + c.w - 8, cy + 18, 8, 6);
+                ctx.fillRect(c.x + c.w - 5, cy + 10, 5, 14);
+            }
+        } else if (map.id === 'space') {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#020617');
+            grad.addColorStop(0.5, '#1e1b4b');
+            grad.addColorStop(1, '#09090b');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 星々
+            for (const s of stars) {
+                const alpha = 0.4 + 0.6 * Math.abs(Math.sin(frameCount * 0.03 + s.phase));
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            // 土星風の惑星
+            ctx.fillStyle = '#a855f7';
+            ctx.beginPath();
+            ctx.arc(640, 115, 36, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(216, 180, 254, 0.75)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.ellipse(640, 115, 65, 14, -0.25, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (map.id === 'arctic') {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#0f172a');
+            grad.addColorStop(0.6, '#1e3a5f');
+            grad.addColorStop(1, '#0284c7');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // オーロラ
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+            ctx.beginPath();
+            ctx.ellipse(320 + Math.sin(frameCount * 0.015) * 40, 95, 260, 42, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 降る雪
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+            for (const sf of snowFlakes) {
+                ctx.beginPath();
+                ctx.arc(sf.x + Math.sin(frameCount * 0.03 + sf.x) * 6, sf.y, sf.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 冷たい海
+            ctx.fillStyle = 'rgba(3, 105, 161, 0.88)';
+            ctx.fillRect(0, map.seaY, canvas.width, canvas.height - map.seaY);
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillRect(0, map.seaY, canvas.width, 3);
+
+            // 氷河の足場
+            for (const ice of map.icebergs) {
+                ctx.fillStyle = '#e0f2fe';
+                ctx.beginPath();
+                ctx.roundRect(ice.x, ice.y, ice.w, ice.h, 8);
+                ctx.fill();
+                ctx.fillStyle = '#7dd3fc';
+                ctx.fillRect(ice.x + 4, ice.y + 12, ice.w - 8, ice.h - 14);
+            }
+        } else if (map.id === 'volcano') {
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, '#270909');
+            grad.addColorStop(0.6, '#7c2d12');
+            grad.addColorStop(1, '#451a03');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 画面中央の火山
+            ctx.fillStyle = '#3b1d14';
+            ctx.beginPath();
+            ctx.moveTo(160, map.groundY);
+            ctx.lineTo(355, 155);
+            ctx.lineTo(445, 155);
+            ctx.lineTo(640, map.groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // 火口の溶岩（予兆・噴火中は明るく光る）
+            const glow = (volcanoState.warningTimer > 0 || volcanoState.eruptingTimer > 0) ? '#fef08a' : '#f97316';
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.ellipse(400, 158, 44, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 地面
+            ctx.fillStyle = '#29150e';
+            ctx.fillRect(0, map.groundY, canvas.width, canvas.height - map.groundY);
+            ctx.fillStyle = '#ea580c';
+            ctx.fillRect(0, map.groundY, canvas.width, 4);
+
+            // マグマ弾描画
+            for (const m of volcanoHazards) {
+                ctx.save();
+                ctx.fillStyle = '#f97316';
+                ctx.shadowBlur = 14;
+                ctx.shadowColor = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, m.r * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        } else if (map.id === 'ocean') {
+            // 空（海面より上）
+            ctx.fillStyle = '#7dd3fc';
+            ctx.fillRect(0, 0, canvas.width, map.waterSurfaceY);
+
+            // 水中グラデーション
+            const grad = ctx.createLinearGradient(0, map.waterSurfaceY, 0, canvas.height);
+            grad.addColorStop(0, '#0284c7');
+            grad.addColorStop(0.5, '#0369a1');
+            grad.addColorStop(1, '#082f49');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, map.waterSurfaceY, canvas.width, canvas.height - map.waterSurfaceY);
+
+            // 波打つ海面ライン
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            for (let x = 0; x <= canvas.width; x += 20) {
+                const wy = map.waterSurfaceY + Math.sin(x * 0.04 + frameCount * 0.08) * 3.5;
+                if (x === 0) ctx.moveTo(x, wy);
+                else ctx.lineTo(x, wy);
+            }
+            ctx.stroke();
+
+            // 立ち上る泡
+            ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+            ctx.lineWidth = 1.5;
+            for (const b of bubbles) {
+                ctx.beginPath();
+                ctx.arc(b.x + Math.sin(frameCount * 0.04 + b.y * 0.05) * 4, b.y, b.r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // 海藻
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 5;
+            for (let kx = 55; kx < 780; kx += 130) {
+                ctx.beginPath();
+                ctx.moveTo(kx, map.groundY);
+                ctx.quadraticCurveTo(kx + Math.sin(frameCount * 0.05 + kx) * 14, map.groundY - 35, kx + 4, map.groundY - 70);
+                ctx.stroke();
+            }
+
+            // 海底の砂
+            ctx.fillStyle = '#ca8a04';
+            ctx.fillRect(0, map.groundY, canvas.width, canvas.height - map.groundY);
+        }
+    }
+
+    // --- アイテム描画 ---
+    function drawItems() {
+        for (const it of items) {
+            ctx.save();
+            const cx = it.x + it.w / 2;
+            const cy = it.y + it.h / 2;
+            if (it.type === 'weapon') {
+                const nextW = WEAPONS[Math.min(WEAPONS.length - 1, player.weaponIndex + 1)];
+                ctx.fillStyle = nextW.glow;
+                ctx.shadowBlur = 14;
+                ctx.shadowColor = nextW.glow;
+                ctx.translate(cx, cy);
+                ctx.rotate(frameCount * 0.06);
+                ctx.fillRect(-9, -9, 18, 18);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(-4, -4, 8, 8);
+            } else {
+                ctx.font = '20px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🩷', cx, cy);
+            }
+            ctx.restore();
+        }
+    }
+
+    // --- プレイヤー（人間）描画 ---
+    function drawPlayer() {
+        ctx.save();
+        if (player.invincibleTimer > 0 && Math.floor(frameCount / 4) % 2 === 0) {
+            ctx.globalAlpha = 0.45;
+        }
+
+        const cx = player.x + player.w / 2;
+        const top = player.y;
+        const swing = Math.abs(player.vx) > 0.3 ? Math.sin(player.walkCycle) * 5 : 0;
+
+        // 脚とスニーカー（歩行アニメーション）
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(cx - 7 + swing * 0.5, top + 33, 6, 13);
+        ctx.fillRect(cx + 1 - swing * 0.5, top + 33, 6, 13);
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(cx - 8 + swing * 0.5, top + 44, 8, 4);
+        ctx.fillRect(cx + 1 - swing * 0.5, top + 44, 8, 4);
+
+        // サイバージャケット（胴体）
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(cx - 9, top + 16, 18, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(cx - 2, top + 17, 4, 16);
+
+        // 顔・頭・髪型
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(cx, top + 9, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 髪
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(cx, top + 7, 8.5, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(cx - 8, top + 4, 16, 4);
+
+        // 目（向いている方向）
+        ctx.fillStyle = '#0f172a';
+        const eyeX = player.dir === 1 ? cx + 3 : cx - 6;
+        ctx.fillRect(eyeX, top + 8, 2.5, 3);
+
+        // 武器の描画（スナイパー射撃中はライフルを構える / 攻撃中は剣を大きく振り抜く）
+        const weapon = WEAPONS[player.weaponIndex];
+        if (player.sniperTimer > 0 && !keys.shield) {
+            // スコープ付きスナイパーライフル
+            ctx.save();
+            const recoil = player.sniperTimer > 9 ? -player.dir * 4 : 0;
+            const gunBaseX = cx + player.dir * 2 + recoil;
+            const gunY = top + 20;
+
+            ctx.translate(gunBaseX, gunY);
+            ctx.scale(player.dir, 1);
+
+            // ストックと本体
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(-6, -2, 16, 6);
+            // 長い銃身
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(8, -2, 22, 4);
+            // ネオンライン
+            ctx.fillStyle = '#34d399';
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = '#10b981';
+            ctx.fillRect(6, -1, 20, 2);
+            // スコープ
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(4, -7, 12, 3.5);
+            ctx.fillStyle = '#34d399';
+            ctx.fillRect(15, -6.5, 2, 2.5);
+
+            // 発射時のマズルフラッシュ
+            if (player.sniperTimer > 9) {
+                ctx.fillStyle = '#a7f3d0';
+                ctx.shadowBlur = 14;
+                ctx.shadowColor = '#10b981';
+                ctx.beginPath();
+                ctx.arc(32, 0, 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        } else if (player.isAttacking) {
+            ctx.save();
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = weapon.glow;
+            ctx.fillStyle = weapon.color;
+            const bladeY = top + 20;
+            if (player.dir === 1) {
+                ctx.fillRect(cx + 6, bladeY - weapon.width / 2, weapon.length, weapon.width);
+            } else {
+                ctx.fillRect(cx - 6 - weapon.length, bladeY - weapon.width / 2, weapon.length, weapon.width);
+            }
+            ctx.restore();
+        } else if (!keys.shield) {
+            // 待機時の武器
+            ctx.save();
+            ctx.fillStyle = weapon.color;
+            ctx.shadowBlur = 6;
+            ctx.shadowColor = weapon.glow;
+            const holdX = player.dir === 1 ? cx + 9 : cx - 13;
+            ctx.fillRect(holdX, top + 10, 4, Math.min(28, weapon.length * 0.35));
+            ctx.restore();
+        }
+
+        // 盾（🛡️）ガード演出
+        if (keys.shield && player.frozenTimer <= 0) {
+            ctx.save();
+            const shieldX = player.dir === 1 ? player.x + player.w + 4 : player.x - 10;
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 2.5;
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = '#38bdf8';
+            ctx.beginPath();
+            ctx.roundRect(shieldX, top + 6, 8, 36, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // 北極：凍結時の氷ブロック＆カウントダウン
+        if (player.frozenTimer > 0) {
+            ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(player.x - 6, player.y - 4, player.w + 12, player.h + 8, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#e0f2fe';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`❄️ 凍結 ${(player.frozenTimer / 60).toFixed(1)}s`, cx, top - 12);
+        }
+
+        // 海：頭上の酸素ゲージ（6秒）
+        const map = getCurrentMap();
+        if (map.underwater && player.breathTimer < 360) {
+            const ratio = Math.max(0, player.breathTimer / 360);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+            ctx.fillRect(cx - 22, top - 14, 44, 6);
+            ctx.fillStyle = ratio < 0.35 ? '#f87171' : '#38bdf8';
+            ctx.fillRect(cx - 22, top - 14, 44 * ratio, 6);
+            ctx.fillStyle = '#e0f2fe';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`🫧 ${(player.breathTimer / 60).toFixed(1)}s`, cx, top - 18);
+        }
+
+        ctx.restore();
+    }
+
+    // --- 敵（ゾンビ＆スケルトン）の描画 ---
+    function drawEnemies() {
+        for (const e of enemies) {
+            const cx = e.x + e.w / 2;
+            const top = e.y;
+            const wobble = Math.abs(e.vx) > 0.3 ? Math.sin(e.walkCycle) * 3.5 : 0;
+
+            ctx.save();
+
+            if (e.type === 'skeleton') {
+                // --- スケルトン（骸骨＋弓） ---
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(cx - 4, top + 33);
+                ctx.lineTo(cx - 5 + wobble * 0.5, top + 47);
+                ctx.moveTo(cx + 4, top + 33);
+                ctx.lineTo(cx + 5 - wobble * 0.5, top + 47);
+                ctx.stroke();
+
+                // 背骨とあばら骨
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(cx - 2, top + 16, 4, 18);
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(cx - 8, top + 18, 16, 2.5);
+                ctx.fillRect(cx - 7, top + 23, 14, 2.5);
+                ctx.fillRect(cx - 6, top + 28, 12, 2.5);
+
+                // 頭蓋骨
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(cx, top + 8.5, 8.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillRect(cx - 5, top + 13, 10, 4);
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(cx - 3, top + 14.5, 1.5, 2.5);
+                ctx.fillRect(cx, top + 14.5, 1.5, 2.5);
+                ctx.fillRect(cx + 2.5, top + 14.5, 1.5, 2.5);
+
+                // 眼窩
+                ctx.fillStyle = e.bowDrawTimer > 0 ? '#facc15' : '#0f172a';
+                const eyeX1 = e.dir === 1 ? cx + 1 : cx - 6;
+                const eyeX2 = e.dir === 1 ? cx + 5 : cx - 2;
+                ctx.fillRect(eyeX1, top + 6.5, 3, 3.2);
+                ctx.fillRect(eyeX2, top + 6.5, 2.5, 3.2);
+
+                // 弓を持つ腕と弓
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 2.8;
+                ctx.beginPath();
+                ctx.moveTo(cx, top + 19);
+                ctx.lineTo(cx + e.dir * 13, top + 20);
+                ctx.stroke();
+
+                const bowX = cx + e.dir * 13;
+                const bowY = top + 20;
+                ctx.strokeStyle = '#b45309';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(bowX - e.dir * 4, bowY, 13, e.dir === 1 ? -1.1 : Math.PI - 1.1, e.dir === 1 ? 1.1 : Math.PI + 1.1);
+                ctx.stroke();
+
+                const pullOffset = e.bowDrawTimer > 0 ? -e.dir * 6 : 0;
+                ctx.strokeStyle = '#f8fafc';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(bowX + e.dir * 1, bowY - 11);
+                ctx.lineTo(bowX + e.dir * 1 + pullOffset, bowY);
+                ctx.lineTo(bowX + e.dir * 1, bowY + 11);
+                ctx.stroke();
+
+                if (e.bowDrawTimer > 0) {
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(bowX + pullOffset, bowY);
+                    ctx.lineTo(bowX + e.dir * 12, bowY);
+                    ctx.stroke();
+                }
+            } else if (e.type === 'takosuke') {
+                // --- タコすけ（スミを吐くタコの敵） ---
+                const puff = e.inkChargeTimer > 0 ? 1 + Math.sin(frameCount * 0.6) * 0.12 : 1;
+                ctx.save();
+                ctx.translate(cx, top + e.h / 2);
+                ctx.scale(puff, puff);
+
+                // うねうね動くタコ足（6本）
+                ctx.strokeStyle = '#e11d48';
+                ctx.lineWidth = 4.2;
+                ctx.lineCap = 'round';
+                for (let t = -2; t <= 2; t++) {
+                    const legX = t * 5.5;
+                    const wave = Math.sin(e.walkCycle * 1.4 + t * 1.2) * 4;
+                    ctx.beginPath();
+                    ctx.moveTo(legX, 5);
+                    ctx.quadraticCurveTo(legX + wave, 13, legX - wave * 0.7, 18);
+                    ctx.stroke();
+                }
+
+                // 丸いタコの頭（スミ溜め中は少し暗く光る）
+                ctx.fillStyle = e.inkChargeTimer > 0 ? '#9f1239' : '#f43f5e';
+                ctx.beginPath();
+                ctx.arc(0, -4, 14, 0, Math.PI * 2);
+                ctx.fill();
+                // 頭のツヤ
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.beginPath();
+                ctx.ellipse(-5, -10, 4, 2.5, -0.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // かわいい目
+                const faceShift = e.dir * 3;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(faceShift - 4, -4, 3.6, 0, Math.PI * 2);
+                ctx.arc(faceShift + 4, -4, 3.6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(faceShift - 4 + e.dir * 1.2, -4, 1.8, 0, Math.PI * 2);
+                ctx.arc(faceShift + 4 + e.dir * 1.2, -4, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // タコの口（スミを吐く直前は黒く大きくすぼめる）
+                ctx.fillStyle = e.inkChargeTimer > 0 ? '#09090b' : '#be123c';
+                ctx.beginPath();
+                ctx.arc(faceShift, 3, e.inkChargeTimer > 0 ? 4.2 : 2.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            } else if (e.type === 'nekopi') {
+                // --- ネコぴ（猫の敵） ---
+                ctx.save();
+                ctx.translate(cx, top + e.h / 2);
+                ctx.scale(e.dir, 1);
+
+                // ゆらゆら揺れる猫のしっぽ
+                ctx.strokeStyle = '#fb923c';
+                ctx.lineWidth = 3.8;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-12, 1);
+                ctx.quadraticCurveTo(-21, -8 + wobble * 0.7, -16, -15);
+                ctx.stroke();
+
+                // 4本の足（走る動き）
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(-11 + wobble * 0.6, 6, 4.5, 9);
+                ctx.fillRect(-5 - wobble * 0.6, 7, 4.5, 8);
+                ctx.fillRect(3 - wobble * 0.6, 6, 4.5, 9);
+                ctx.fillRect(8 + wobble * 0.6, 7, 4.5, 8);
+
+                // 丸っこい体（オレンジ色＋お腹はクリーム色）
+                ctx.fillStyle = '#fb923c';
+                ctx.beginPath();
+                ctx.roundRect(-13, -4, 24, 13, 6);
+                ctx.fill();
+                ctx.fillStyle = '#ffedd5';
+                ctx.beginPath();
+                ctx.ellipse(-1, 4, 7, 4, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 三角の猫耳（外側オレンジ・内側ピンク）
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.moveTo(2, -10);
+                ctx.lineTo(4, -19);
+                ctx.lineTo(9, -12);
+                ctx.closePath();
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(9, -11);
+                ctx.lineTo(13, -19);
+                ctx.lineTo(15, -9);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#fbcfe8';
+                ctx.beginPath();
+                ctx.moveTo(3.5, -11);
+                ctx.lineTo(4.8, -16.5);
+                ctx.lineTo(7.5, -12);
+                ctx.closePath();
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(10.5, -11);
+                ctx.lineTo(12.6, -16.5);
+                ctx.lineTo(13.8, -10);
+                ctx.closePath();
+                ctx.fill();
+
+                // 丸い猫の頭
+                ctx.fillStyle = '#fb923c';
+                ctx.beginPath();
+                ctx.arc(9, -5, 9, 0, Math.PI * 2);
+                ctx.fill();
+
+                // おでこのトラ縞模様
+                ctx.fillStyle = '#c2410c';
+                ctx.fillRect(7, -13, 1.8, 3.5);
+                ctx.fillRect(10, -13, 1.8, 3.5);
+
+                // くりっとした目
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(12.5, -6.5, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(12.8, -7.5, 1, 1);
+
+                // ピンクの小さな鼻とひげ
+                ctx.fillStyle = '#f472b6';
+                ctx.beginPath();
+                ctx.arc(16.5, -4, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(14, -3);
+                ctx.lineTo(19, -4);
+                ctx.moveTo(14, -2);
+                ctx.lineTo(19, -1.5);
+                ctx.stroke();
+
+                ctx.restore();
+            } else if (e.type === 'king_wolf') {
+                // --- 王オオカミ（王冠をかぶった大きな狼） ---
+                ctx.save();
+                ctx.translate(cx, top + e.h / 2);
+                ctx.scale(e.dir, 1);
+
+                // ふさふさの尻尾
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.moveTo(-18, -2);
+                ctx.quadraticCurveTo(-29, -12 + wobble * 0.4, -26, 2);
+                ctx.lineTo(-16, 4);
+                ctx.closePath();
+                ctx.fill();
+
+                // 4本の脚（走るアニメーション）
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(-16 + wobble * 0.8, 6, 6, 14);
+                ctx.fillRect(-8 - wobble * 0.8, 7, 6, 13);
+                ctx.fillRect(6 - wobble * 0.8, 6, 6, 14);
+                ctx.fillRect(12 + wobble * 0.8, 7, 6, 13);
+
+                // がっしりした胴体
+                ctx.fillStyle = '#64748b';
+                ctx.beginPath();
+                ctx.roundRect(-19, -8, 36, 18, 8);
+                ctx.fill();
+
+                // 首周りの立派なたてがみ
+                ctx.fillStyle = '#cbd5e1';
+                ctx.beginPath();
+                ctx.arc(10, -4, 11, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 頭部と尖った耳・口元
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.roundRect(10, -15, 16, 14, 5);
+                ctx.fill();
+                // マズル（鼻先）
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(22, -10, 7, 7);
+                // 尖った耳
+                ctx.fillStyle = '#334155';
+                ctx.beginPath();
+                ctx.moveTo(12, -14);
+                ctx.lineTo(15, -23);
+                ctx.lineTo(19, -14);
+                ctx.closePath();
+                ctx.fill();
+
+                // 赤く光る鋭い目
+                ctx.fillStyle = '#ef4444';
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#ef4444';
+                ctx.fillRect(19, -12, 3.5, 3);
+                ctx.shadowBlur = 0;
+
+                // 白い鋭い牙
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.moveTo(23, -3);
+                ctx.lineTo(25, 1);
+                ctx.lineTo(27, -3);
+                ctx.closePath();
+                ctx.fill();
+
+                // 頭上の輝く金の王冠（👑）
+                ctx.fillStyle = '#facc15';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(10, -16);
+                ctx.lineTo(11, -26);
+                ctx.lineTo(15, -21);
+                ctx.lineTo(18, -28);
+                ctx.lineTo(21, -21);
+                ctx.lineTo(25, -26);
+                ctx.lineTo(26, -16);
+                ctx.closePath();
+                ctx.fill();
+                // 王冠の宝石
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(16.5, -21, 3, 3);
+
+                ctx.restore();
+            } else {
+                // --- ゾンビ ---
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(cx - 7 + wobble * 0.5, top + 33, 6, 15);
+                ctx.fillRect(cx + 1 - wobble * 0.5, top + 33, 6, 15);
+
+                ctx.fillStyle = '#4b5563';
+                ctx.beginPath();
+                ctx.roundRect(cx - 10, top + 16, 20, 18, 3);
+                ctx.fill();
+                ctx.fillStyle = '#7f1d1d';
+                ctx.fillRect(cx - 6, top + 20, 5, 7);
+
+                ctx.fillStyle = '#65a30d';
+                const armX = e.dir === 1 ? cx + 4 : cx - 18;
+                ctx.fillRect(armX, top + 19, 14, 5);
+                ctx.fillRect(armX + e.dir * 2, top + 24, 13, 4);
+
+                ctx.fillStyle = '#84cc16';
+                ctx.beginPath();
+                ctx.arc(cx, top + 9, 8.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ff2222';
+                const eyeX = e.dir === 1 ? cx + 3 : cx - 6;
+                ctx.fillRect(eyeX, top + 7, 3, 3);
+            }
+
+            if (e.maxHp > 1) {
+                ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                ctx.fillRect(e.x, top - 10, e.w, 5);
+                ctx.fillStyle = e.type === 'king_wolf' ? '#facc15' : (e.type === 'nekopi' ? '#fb923c' : '#ef4444');
+                ctx.fillRect(e.x, top - 10, e.w * (e.hp / e.maxHp), 5);
+            }
+
+            ctx.restore();
+        }
+    }
+
+    // --- スケルトンの矢の描画 ---
+    function drawArrows() {
+        for (const a of arrows) {
+            const angle = Math.atan2(a.vy, a.vx);
+            ctx.save();
+            ctx.translate(a.x, a.y);
+            ctx.rotate(angle);
+
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(-10, 0);
+            ctx.lineTo(8, 0);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(-10, 0);
+            ctx.lineTo(-14, -3.5);
+            ctx.moveTo(-10, 0);
+            ctx.lineTo(-14, 3.5);
+            ctx.stroke();
+
+            ctx.fillStyle = '#fef08a';
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = '#facc15';
+            ctx.beginPath();
+            ctx.moveTo(12, 0);
+            ctx.lineTo(5, -3.5);
+            ctx.lineTo(5, 3.5);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    // --- スナイパーの弾丸の描画 ---
+    function drawPlayerBullets() {
+        for (const b of playerBullets) {
+            const angle = Math.atan2(b.vy, b.vx);
+            ctx.save();
+            ctx.translate(b.x, b.y);
+            ctx.rotate(angle);
+
+            // 光の軌跡
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-18, 0);
+            ctx.lineTo(4, 0);
+            ctx.stroke();
+
+            // 弾丸本体
+            ctx.fillStyle = '#a7f3d0';
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = '#10b981';
+            ctx.beginPath();
+            ctx.ellipse(4, 0, 7, 2.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    // --- エフェクト描画 ---
+    function drawEffects() {
+        for (const p of particles) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        for (const t of floatingTexts) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+            ctx.font = `bold ${t.size}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#000000';
+            ctx.fillText(t.text, t.x + 1, t.y + 1);
+            ctx.fillStyle = t.color;
+            ctx.fillText(t.text, t.x, t.y);
+            ctx.restore();
+        }
+    }
+
+    // --- HUD（体力10・撃破数・武器名・ステージ名）描画 ---
+    function drawHUD(map) {
+        ctx.save();
+
+        // 左上：体力ゲージ（10マス）
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(12, 12, 232, 48, 8);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`HP: ${player.hp} / ${player.maxHp}`, 22, 28);
+
+        for (let i = 0; i < player.maxHp; i++) {
+            ctx.fillStyle = i < player.hp ? '#ef4444' : 'rgba(255, 255, 255, 0.18)';
+            ctx.fillRect(22 + i * 21, 35, 17, 14);
+        }
+
+        // 左上（HPの下）：スナイパーの残弾＆クールタイム表示
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(12, 66, 232, 26, 6);
+        ctx.fill();
+
+        const sniperReady = player.sniperCooldown <= 0;
+        const barRatio = sniperReady
+            ? (player.sniperAmmo / SNIPER_MAX_AMMO)
+            : 1 - (player.sniperCooldown / SNIPER_COOLDOWN_FRAMES);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.fillRect(22, 83, 212, 5);
+        ctx.fillStyle = sniperReady ? '#34d399' : '#f59e0b';
+        ctx.fillRect(22, 83, 212 * barRatio, 5);
+
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = sniperReady ? '#6ee7b7' : '#fcd34d';
+        const sniperLabel = sniperReady
+            ? `🔫 スナイパー: 残弾 ${player.sniperAmmo} / ${SNIPER_MAX_AMMO} (Cキー)`
+            : `🔫 クールタイム: ${Math.ceil(player.sniperCooldown / 60)}秒`;
+        ctx.fillText(sniperLabel, 22, 79);
+
+        // 右上：撃破数・ステージ・武器
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(canvas.width - 236, 12, 224, 52, 8);
+        ctx.fill();
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 15px sans-serif';
+        ctx.fillText(`撃破: ${score} / ${TARGET_SCORE}`, canvas.width - 22, 32);
+
+        const w = WEAPONS[player.weaponIndex];
+        ctx.fillStyle = w.glow;
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(`${map.icon} ${map.name} | ${w.name}`, canvas.width - 22, 52);
+
+        ctx.restore();
+    }
+
+    // --- タコすけのスミで画面全体を見えなくする演出 ---
+    function drawInkOverlay() {
+        if (inkBlindTimer <= 0) return;
+
+        ctx.save();
+        // 最初の約2秒はほぼ真っ黒、残り約1.5秒で徐々に晴れていく
+        const alpha = inkBlindTimer > 90 ? 0.96 : Math.max(0, (inkBlindTimer / 90) * 0.96);
+
+        ctx.fillStyle = `rgba(5, 5, 12, ${alpha})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // スミの垂れ・飛び散り模様
+        ctx.fillStyle = `rgba(18, 10, 32, ${alpha})`;
+        const dripOffset = (210 - inkBlindTimer) * 0.55;
+        const splats = [
+            { x: 140, y: 120, r: 95 },
+            { x: 360, y: 210, r: 130 },
+            { x: 610, y: 150, r: 110 },
+            { x: 250, y: 340, r: 105 },
+            { x: 540, y: 330, r: 120 },
+            { x: 720, y: 270, r: 85 }
+        ];
+        for (const s of splats) {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y + dripOffset * 0.35, s.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 中央にスミ攻撃中の警告テキスト
+        ctx.fillStyle = `rgba(216, 180, 254, ${alpha})`;
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🐙 タコすけのスミで視界が悪い！', canvas.width / 2, canvas.height / 2);
+
+        ctx.restore();
+    }
+
+    // --- 1ステップ（1/60秒）分のゲーム更新 ---
+    function stepGame(map) {
+        frameCount++;
+        updateBackgroundEffects(map);
+
+        if (gameState === 'playing') {
+            if (inkBlindTimer > 0) inkBlindTimer--;
+            updatePlayer(map);
+            updateEnemies(map);
+            updateArrows(map);
+            updatePlayerBullets(map);
+            updateItems(map);
+            updateVolcano(map);
+            updateEffects();
+        }
+    }
+
+    // --- メインゲームループ（固定タイムステップで全デバイス同一速度） ---
+    function gameLoop(timestamp) {
+        const now = typeof timestamp === 'number' ? timestamp : performance.now();
+        if (lastFrameTime === 0) {
+            lastFrameTime = now;
+        }
+
+        // タブ切り替え直後などの極端な時間飛びを防止（最大100msに制限）
+        const deltaMs = Math.min(100, Math.max(0, now - lastFrameTime));
+        lastFrameTime = now;
+        timeAccumulator += deltaMs;
+
+        const map = getCurrentMap();
+        let steps = 0;
+        while (timeAccumulator >= FIXED_STEP_MS && steps < 5) {
+            stepGame(map);
+            timeAccumulator -= FIXED_STEP_MS;
+            steps++;
+        }
+
+        ctx.save();
+        if (cameraShake > 0) {
+            const sx = (Math.random() - 0.5) * cameraShake;
+            const sy = (Math.random() - 0.5) * cameraShake;
+            ctx.translate(sx, sy);
+        }
+
+        drawBackgroundAndTerrain(map);
+        if (gameState !== 'title') {
+            drawItems();
+            drawEnemies();
+            drawArrows();
+            drawPlayerBullets();
+            drawPlayer();
+            drawEffects();
+            drawInkOverlay();
+            drawHUD(map);
+        }
+        ctx.restore();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- キーボードイベント登録 ---
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            if (!keys.jump) jumpJustPressed = true;
+            keys.jump = true;
+            if (gameState === 'playing') e.preventDefault();
+        }
+        if (e.code === 'KeyZ' || e.code === 'KeyJ') {
+            if (!keys.attack) attackJustPressed = true;
+            keys.attack = true;
+        }
+        if (e.code === 'KeyC' || e.code === 'KeyK') {
+            if (!keys.sniper) sniperJustPressed = true;
+            keys.sniper = true;
+        }
+        if (e.code === 'KeyX' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+            keys.shield = true;
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.jump = false;
+        if (e.code === 'KeyZ' || e.code === 'KeyJ') keys.attack = false;
+        if (e.code === 'KeyC' || e.code === 'KeyK') keys.sniper = false;
+        if (e.code === 'KeyX' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.shield = false;
+    });
+
+    // --- モバイルボタン（タッチ＆マウス両対応） ---
+    function bindControlButton(id, keyName, isEdgeTrigger = false) {
+        const el = document.getElementById(id);
+        if (!el) return;
+
+        const press = (e) => {
+            e.preventDefault();
+            if (isEdgeTrigger && !keys[keyName]) {
+                if (keyName === 'jump') jumpJustPressed = true;
+                if (keyName === 'attack') attackJustPressed = true;
+                if (keyName === 'sniper') sniperJustPressed = true;
+            }
+            keys[keyName] = true;
+            el.classList.add('active');
+        };
+        const release = (e) => {
+            e.preventDefault();
+            keys[keyName] = false;
+            el.classList.remove('active');
+        };
+
+        el.addEventListener('touchstart', press, { passive: false });
+        el.addEventListener('touchend', release, { passive: false });
+        el.addEventListener('touchcancel', release, { passive: false });
+        el.addEventListener('mousedown', press);
+        el.addEventListener('mouseup', release);
+        el.addEventListener('mouseleave', release);
+    }
+
+    bindControlButton('btn-left', 'left');
+    bindControlButton('btn-right', 'right');
+    bindControlButton('btn-jump', 'jump', true);
+    bindControlButton('btn-attack', 'attack', true);
+    bindControlButton('btn-sniper', 'sniper', true);
+    bindControlButton('btn-shield', 'shield');
+
+    // --- メニューボタンイベント ---
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+    clearRestartBtn.addEventListener('click', startGame);
+    gameoverMenuBtn.addEventListener('click', showTitleMenu);
+    clearMenuBtn.addEventListener('click', showTitleMenu);
+    menuReturnBtn.addEventListener('click', showTitleMenu);
+
+    // --- 起動処理 ---
+    window.onload = function () {
+        renderMapCards();
+        requestAnimationFrame(gameLoop);
+    };
+</script>
+</body>
+</html>
