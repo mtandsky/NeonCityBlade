@@ -876,6 +876,11 @@
             player.x = centerIce.x + centerIce.w / 2 - player.w / 2;
             player.y = centerIce.y - player.h;
             player.isGrounded = true;
+        } else if (map.cacti) {
+            // 砂漠ステージは中央のサボテン(x:405)と重ならない安全位置に配置
+            player.x = 294;
+            player.y = map.groundY - player.h;
+            player.isGrounded = true;
         } else {
             player.x = 386;
             player.y = map.groundY - player.h;
