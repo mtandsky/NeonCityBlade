@@ -2961,21 +2961,33 @@
             : `🔫 クールタイム: ${Math.ceil(player.sniperCooldown / 60)}秒`;
         ctx.fillText(sniperLabel, 22, 79);
 
-        // 右上：撃破数・ステージ・武器
+        // 右上：撃破数・ステージ・武器（文字幅に合わせて枠を自動拡張）
+        const w = WEAPONS[player.weaponIndex];
+        const scoreText = `撃破: ${score} / ${TARGET_SCORE}`;
+        const infoText = `${map.icon} ${map.name} | ${w.name}`;
+
+        ctx.font = 'bold 15px sans-serif';
+        const scoreWidth = ctx.measureText(scoreText).width;
+        ctx.font = 'bold 12px sans-serif';
+        const infoWidth = ctx.measureText(infoText).width;
+
+        const padX = 14;
+        const boxW = Math.max(224, Math.ceil(Math.max(scoreWidth, infoWidth)) + padX * 2);
+        const boxX = canvas.width - 12 - boxW;
+
         ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
         ctx.beginPath();
-        ctx.roundRect(canvas.width - 236, 12, 224, 52, 8);
+        ctx.roundRect(boxX, 12, boxW, 54, 8);
         ctx.fill();
 
         ctx.textAlign = 'right';
         ctx.fillStyle = '#fde047';
         ctx.font = 'bold 15px sans-serif';
-        ctx.fillText(`撃破: ${score} / ${TARGET_SCORE}`, canvas.width - 22, 32);
+        ctx.fillText(scoreText, canvas.width - 12 - padX, 33);
 
-        const w = WEAPONS[player.weaponIndex];
         ctx.fillStyle = w.glow;
         ctx.font = 'bold 12px sans-serif';
-        ctx.fillText(`${map.icon} ${map.name} | ${w.name}`, canvas.width - 22, 52);
+        ctx.fillText(infoText, canvas.width - 12 - padX, 54);
 
         ctx.restore();
     }
