@@ -2,27 +2,36 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>ネオンシティ・ブレイド</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body {
+        html, body {
             margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
             background-color: #050510;
-            touch-action: none; /* スマホでのスクロールやズームを無効化 */
+            touch-action: manipulation; /* ダブルタップズームを無効化しつつパネル内スクロールは許可 */
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             user-select: none;
             -webkit-user-select: none;
         }
         #game-wrapper {
-            position: relative;
-            width: 100vw;
-            height: 100vh;
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
             display: flex;
             justify-content: center;
             align-items: center;
             background: radial-gradient(circle at center, #1a1a3a 0%, #000000 100%);
+            overflow: hidden;
         }
         canvas {
             max-width: 100%;
@@ -31,17 +40,19 @@
             box-shadow: 0 0 30px rgba(0, 255, 255, 0.15);
             background-color: #0b0f19;
             border-radius: 8px;
+            touch-action: none;
         }
 
         /* モバイル用コントロールUI（左下に左右、右下にジャンプ・剣・盾） */
         #mobile-controls {
             position: absolute;
-            bottom: 16px;
-            left: 0;
-            width: 100%;
+            bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+            left: env(safe-area-inset-left, 0px);
+            right: env(safe-area-inset-right, 0px);
             height: 100px;
             pointer-events: none;
-            z-index: 10;
+            z-index: 20;
+            touch-action: none;
         }
         .control-group {
             position: absolute;
@@ -50,6 +61,7 @@
             display: flex;
             gap: 10px;
             align-items: center;
+            touch-action: none;
         }
         #left-controls { left: 16px; }
         #right-controls { right: 16px; }
@@ -67,9 +79,12 @@
             justify-content: center;
             align-items: center;
             user-select: none;
+            -webkit-user-select: none;
+            -webkit-backdrop-filter: blur(5px);
             backdrop-filter: blur(5px);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
             cursor: pointer;
+            touch-action: none;
             transition: transform 0.08s ease, background 0.1s ease;
         }
         .btn:active, .btn.active {
@@ -132,7 +147,8 @@
             justify-content: center;
             align-items: center;
             z-index: 30;
-            padding: 12px;
+            padding: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+            box-sizing: border-box;
         }
         .screen-panel {
             background: rgba(8, 12, 24, 0.92);
@@ -144,8 +160,10 @@
             box-shadow: 0 0 28px rgba(0, 255, 255, 0.3);
             max-width: 620px;
             width: 100%;
-            max-height: 92vh;
+            max-height: 100%;
             overflow-y: auto;
+            touch-action: pan-y;
+            -webkit-overflow-scrolling: touch;
         }
         .screen-panel.clear-panel {
             border-color: #ffd700;
@@ -172,7 +190,7 @@
         /* 上部ツールバー（BGM切り替え・ステージ選択に戻る） */
         #top-bar-controls {
             position: absolute;
-            top: 12px;
+            top: calc(12px + env(safe-area-inset-top, 0px));
             left: 50%;
             transform: translateX(-50%);
             z-index: 40;
