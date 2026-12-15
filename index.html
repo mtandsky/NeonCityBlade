@@ -297,7 +297,7 @@
                 ネオンシティ・ブレイド
             </h1>
             <p class="text-gray-300 text-xs sm:text-sm mb-3">
-                ゾンビ・スケルトン・ネコぴ・タコすけ・レア強敵「👑王オオカミ」を倒して50体クリアを目指せ！
+                ゾンビ・スケルトン・ネコぴ・タコすけ・ヘビ太・レア強敵「👑王オオカミ」を倒して50体クリアを目指せ！
             </p>
 
             <!-- マップ選択グリッド -->
@@ -783,6 +783,8 @@
         invincibleTimer: 0,
         frozenTimer: 0, // 北極の海で凍結したときのタイマー（180フレーム = 3秒）
         breathTimer: 360, // 海ステージの酸素タイマー（360フレーム = 6秒）
+        poisonTicksLeft: 0, // ヘビ太の毒の残りダメージ回数（最大3回）
+        poisonTimer: 0, // 次の毒ダメージまでのカウントダウン（120フレーム = 2秒）
         walkCycle: 0
     };
 
@@ -933,6 +935,8 @@
         player.invincibleTimer = 0;
         player.frozenTimer = 0;
         player.breathTimer = 360; // 6秒（60fps × 6）
+        player.poisonTicksLeft = 0;
+        player.poisonTimer = 0;
         player.walkCycle = 0;
 
         // ステージごとの初期配置
@@ -1133,6 +1137,32 @@
         }
         if (player.sniperTimer > 0) player.sniperTimer--;
         updateSniperButtonUI();
+
+        // ヘビ太の毒ダメージ処理（2秒ごとに1ダメージ、3回受けたら終了）
+        if (player.poisonTicksLeft > 0) {
+            if (frameCount % 18 === 0) {
+                createParticles(player.x + player.w / 2, player.y + player.h / 2, '#a855f7', 2, 1.8);
+            }
+            player.poisonTimer--;
+            if (player.poisonTimer <= 0) {
+                player.poisonTicksLeft--;
+                player.hp = Math.max(0, player.hp - 1);
+                cameraShake = Math.max(cameraShake, 4);
+                createParticles(player.x + player.w / 2, player.y + player.h / 2, '#a855f7', 12, 3.8);
+                addFloatingText(player.x + player.w / 2, player.y - 14, '☠️ 毒! -1', '#c084fc', 16);
+                if (player.hp <= 0) {
+                    player.poisonTicksLeft = 0;
+                    player.poisonTimer = 0;
+                    triggerGameOver('ヘビ太の毒で倒れてしまった…');
+                    return;
+                }
+                if (player.poisonTicksLeft > 0) {
+                    player.poisonTimer = 120; // 次の2秒（60fps × 2）
+                } else {
+                    player.poisonTimer = 0;
+                }
+            }
+        }
 
         // 北極ステージ：凍結中のカウントダウン（3秒間動けない）
         if (player.frozenTimer > 0) {
@@ -1416,28 +1446,31 @@
         cameraShake = Math.max(cameraShake, 2.5);
     }
 
-    // --- 敵（ゾンビ・スケルトン・ネコぴ・タコすけ・王オオカミ）スポーン ---
+    // --- 敵（ゾンビ・スケルトン・ネコぴ・タコすけ・ヘビ太・王オオカミ）スポーン ---
     function spawnEnemy(map) {
         const fromLeft = Math.random() < 0.5;
         const roll = Math.random();
-        // 5%で王オオカミ、13%でタコすけ、24%（回復ハートと同程度）でネコぴ、22%でスケルトン、残りはゾンビ
+        // 5%で王オオカミ、12%でタコすけ、16%でヘビ太、20%でネコぴ、20%でスケルトン、残りはゾンビ
         let type = 'zombie';
         if (roll < 0.05) {
             type = 'king_wolf';
-        } else if (roll < 0.18) {
+        } else if (roll < 0.17) {
             type = 'takosuke';
-        } else if (roll < 0.42) {
+        } else if (roll < 0.33) {
+            type = 'hebita';
+        } else if (roll < 0.53) {
             type = 'nekopi';
-        } else if (roll < 0.64) {
+        } else if (roll < 0.73) {
             type = 'skeleton';
         }
 
         const isKingWolf = type === 'king_wolf';
         const isTakosuke = type === 'takosuke';
+        const isHebita = type === 'hebita';
         const isNekopi = type === 'nekopi';
         const isSkeleton = type === 'skeleton';
-        const w = isKingWolf ? 48 : (isTakosuke ? 34 : (isNekopi ? 34 : 28));
-        const h = isKingWolf ? 40 : (isTakosuke ? 38 : (isNekopi ? 30 : 48));
+        const w = isKingWolf ? 48 : (isHebita ? 40 : (isTakosuke ? 34 : (isNekopi ? 34 : 28)));
+        const h = isKingWolf ? 40 : (isHebita ? 24 : (isTakosuke ? 38 : (isNekopi ? 30 : 48)));
         let x = fromLeft ? -w : canvas.width;
         let y = 300;
 
@@ -1463,13 +1496,15 @@
             ? 2.15 + Math.random() * 0.65 // 王オオカミは素早く迫る
             : isTakosuke
                 ? 1.5 + Math.random() * 0.8 // タコすけはふわふわ移動
-                : isNekopi
-                    ? 1.95 + Math.random() * 0.85 // ネコぴは猫らしく身軽に走る
-                    : isSkeleton
-                        ? 1.15 + Math.random() * 0.9 // スケルトンは少し慎重に動く
-                        : 1.4 + Math.random() * 1.3; // ゾンビの速度
-        // 王オオカミは6発（HP6）、ネコぴは4発（HP4）、タコすけは1発
-        const hp = isKingWolf ? 6 : (isNekopi ? 4 : (isTakosuke ? 1 : (score >= 30 ? 2 : 1)));
+                : isHebita
+                    ? 1.65 + Math.random() * 0.75 // ヘビ太はスルスル這って近づく
+                    : isNekopi
+                        ? 1.95 + Math.random() * 0.85 // ネコぴは猫らしく身軽に走る
+                        : isSkeleton
+                            ? 1.15 + Math.random() * 0.9 // スケルトンは少し慎重に動く
+                            : 1.4 + Math.random() * 1.3; // ゾンビの速度
+        // 王オオカミは6発（HP6）、ネコぴは4発（HP4）、ヘビ太は2発（HP2）、タコすけは1発
+        const hp = isKingWolf ? 6 : (isNekopi ? 4 : (isHebita ? 2 : (isTakosuke ? 1 : (score >= 30 ? 2 : 1))));
 
         enemies.push({
             id: Math.random().toString(36).slice(2) + frameCount,
@@ -1505,9 +1540,11 @@
             ? '#facc15'
             : e.type === 'takosuke'
                 ? '#fb7185'
-                : e.type === 'nekopi'
-                    ? '#fb923c'
-                    : (e.type === 'skeleton' ? '#f8fafc' : '#84cc16');
+                : e.type === 'hebita'
+                    ? '#a855f7'
+                    : e.type === 'nekopi'
+                        ? '#fb923c'
+                        : (e.type === 'skeleton' ? '#f8fafc' : '#84cc16');
         createParticles(cx, cy, defeatColor, e.type === 'king_wolf' ? 30 : 18, e.type === 'king_wolf' ? 6.5 : 5);
         addFloatingText(
             cx,
@@ -1847,6 +1884,20 @@
                         damagePlayer(4, kbDir, '🐺 王オオカミの牙! -4', '王オオカミの強烈な攻撃で倒れてしまった…');
                     } else if (e.type === 'nekopi') {
                         damagePlayer(2, kbDir, '🐱 ネコぴのひっかき! -2', 'ネコぴのひっかきで倒れてしまった…');
+                    } else if (e.type === 'hebita') {
+                        if (player.invincibleTimer <= 0) {
+                            player.invincibleTimer = 48;
+                            player.poisonTicksLeft = 3;
+                            player.poisonTimer = 120; // 2秒ごとに1ダメージ × 3回
+                            player.vx = kbDir * 6.0;
+                            if (!map.zeroGravity && !map.underwater) {
+                                player.vy = -4.5;
+                                player.isGrounded = false;
+                            }
+                            cameraShake = Math.max(cameraShake, 5);
+                            createParticles(player.x + player.w / 2, player.y + player.h / 2, '#a855f7', 16, 4.5);
+                            addFloatingText(player.x + player.w / 2, player.y - 14, '🐍 ヘビ太の毒をくらった!', '#c084fc', 16);
+                        }
                     } else {
                         damagePlayer(1, kbDir, isSkeleton ? 'コツン! -1' : 'ガブッ! -1');
                     }
@@ -2597,6 +2648,26 @@
             ctx.fillText(`🫧 ${(player.breathTimer / 60).toFixed(1)}s`, cx, top - 18);
         }
 
+        // ヘビ太の毒：紫のオーラ＆残り回数表示
+        if (player.poisonTicksLeft > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(192, 132, 252, 0.75)';
+            ctx.lineWidth = 2;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#a855f7';
+            ctx.beginPath();
+            ctx.roundRect(player.x - 3, player.y - 3, player.w + 6, player.h + 6, 8);
+            ctx.stroke();
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#e9d5ff';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            const poisonLabelY = (map.underwater && player.breathTimer < 360) ? top - 30 : top - 14;
+            ctx.fillText(`☠️ 毒 残り${player.poisonTicksLeft}`, cx, poisonLabelY);
+            ctx.restore();
+        }
+
         ctx.restore();
     }
 
@@ -2912,6 +2983,85 @@
                 ctx.fillRect(16.5, -21, 3, 3);
 
                 ctx.restore();
+            } else if (e.type === 'hebita') {
+                // --- ヘビ太（毒ヘビ） ---
+                ctx.save();
+                ctx.translate(cx, top + e.h / 2);
+                ctx.scale(e.dir, 1);
+
+                const slither = Math.sin(e.walkCycle * 1.6) * 3.2;
+
+                // うねうね動く体（緑のウロコ）
+                ctx.strokeStyle = '#16a34a';
+                ctx.lineWidth = 10;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-18, 5 + slither * 0.6);
+                ctx.quadraticCurveTo(-10, -4 - slither, -2, 5 + slither * 0.5);
+                ctx.quadraticCurveTo(5, 11 - slither * 0.5, 11, -2);
+                ctx.stroke();
+
+                // 明るい緑のハイライトライン
+                ctx.strokeStyle = '#4ade80';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(-16, 4 + slither * 0.6);
+                ctx.quadraticCurveTo(-10, -5 - slither, -2, 4 + slither * 0.5);
+                ctx.quadraticCurveTo(5, 9 - slither * 0.5, 10, -3);
+                ctx.stroke();
+
+                // 体の紫の毒模様ドット
+                ctx.fillStyle = '#a855f7';
+                ctx.beginPath();
+                ctx.arc(-11, 0 - slither * 0.4, 2.3, 0, Math.PI * 2);
+                ctx.arc(-3, 5 + slither * 0.4, 2.3, 0, Math.PI * 2);
+                ctx.arc(4, 5 - slither * 0.3, 2.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 頭（少し持ち上げている）
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.ellipse(13, -4, 8, 6, -0.15, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 頭の毒マーク
+                ctx.fillStyle = '#a855f7';
+                ctx.beginPath();
+                ctx.arc(10, -7, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 光る黄色い目と縦の瞳孔
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.arc(15, -6, 2.6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(14.6, -7.8, 1.2, 3.6);
+
+                // 白い毒牙
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.moveTo(18, -1);
+                ctx.lineTo(19, 3);
+                ctx.lineTo(20, -1);
+                ctx.closePath();
+                ctx.fill();
+
+                // チロチロ動く赤い二股の舌
+                const tongueLen = 4 + Math.max(0, Math.sin(frameCount * 0.28 + e.floatPhase)) * 5;
+                ctx.strokeStyle = '#f43f5e';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(20, -2);
+                ctx.lineTo(20 + tongueLen, -2);
+                ctx.moveTo(20 + tongueLen, -2);
+                ctx.lineTo(20 + tongueLen + 2.5, -4);
+                ctx.moveTo(20 + tongueLen, -2);
+                ctx.lineTo(20 + tongueLen + 2.5, 0);
+                ctx.stroke();
+
+                ctx.restore();
             } else {
                 // --- ゾンビ ---
                 ctx.fillStyle = '#334155';
@@ -2943,7 +3093,9 @@
             if (e.maxHp > 1) {
                 ctx.fillStyle = 'rgba(0,0,0,0.6)';
                 ctx.fillRect(e.x, top - 10, e.w, 5);
-                ctx.fillStyle = e.type === 'king_wolf' ? '#facc15' : (e.type === 'nekopi' ? '#fb923c' : '#ef4444');
+                ctx.fillStyle = e.type === 'king_wolf'
+                    ? '#facc15'
+                    : (e.type === 'hebita' ? '#a855f7' : (e.type === 'nekopi' ? '#fb923c' : '#ef4444'));
                 ctx.fillRect(e.x, top - 10, e.w * (e.hp / e.maxHp), 5);
             }
 
@@ -3057,8 +3209,16 @@
         ctx.textAlign = 'left';
         ctx.fillText(`HP: ${player.hp} / ${player.maxHp}`, 22, 28);
 
+        if (player.poisonTicksLeft > 0) {
+            ctx.fillStyle = '#c084fc';
+            ctx.textAlign = 'right';
+            ctx.fillText(`☠️ 毒 (残り${player.poisonTicksLeft})`, 234, 28);
+            ctx.textAlign = 'left';
+        }
+
+        const hpFillColor = player.poisonTicksLeft > 0 ? '#a855f7' : '#ef4444';
         for (let i = 0; i < player.maxHp; i++) {
-            ctx.fillStyle = i < player.hp ? '#ef4444' : 'rgba(255, 255, 255, 0.18)';
+            ctx.fillStyle = i < player.hp ? hpFillColor : 'rgba(255, 255, 255, 0.18)';
             ctx.fillRect(22 + i * 21, 35, 17, 14);
         }
 
