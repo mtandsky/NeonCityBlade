@@ -860,7 +860,7 @@
         frozenTimer: 0, // 北極の海で凍結したときのタイマー（180フレーム = 3秒）
         breathTimer: 360, // 海ステージの酸素タイマー（360フレーム = 6秒）
         poisonTicksLeft: 0, // ヘビ太の毒の残りダメージ回数（最大3回）
-        poisonTimer: 0, // 次の毒ダメージまでのカウントダウン（120フレーム = 2秒）
+        poisonTimer: 0, // 次の毒ダメージまでのカウントダウン（60フレーム = 1秒）
         walkCycle: 0
     };
 
@@ -1214,7 +1214,7 @@
         if (player.sniperTimer > 0) player.sniperTimer--;
         updateSniperButtonUI();
 
-        // ヘビ太の毒ダメージ処理（2秒ごとに1ダメージ、3回受けたら終了）
+        // ヘビ太の毒ダメージ処理（1秒ごとに1ダメージ、3回受けたら終了）
         if (player.poisonTicksLeft > 0) {
             if (frameCount % 18 === 0) {
                 createParticles(player.x + player.w / 2, player.y + player.h / 2, '#a855f7', 2, 1.8);
@@ -1233,7 +1233,7 @@
                     return;
                 }
                 if (player.poisonTicksLeft > 0) {
-                    player.poisonTimer = 120; // 次の2秒（60fps × 2）
+                    player.poisonTimer = 60; // 次の1秒（60fps × 1）
                 } else {
                     player.poisonTimer = 0;
                 }
@@ -1964,7 +1964,7 @@
                         if (player.invincibleTimer <= 0) {
                             player.invincibleTimer = 48;
                             player.poisonTicksLeft = 3;
-                            player.poisonTimer = 120; // 2秒ごとに1ダメージ × 3回
+                            player.poisonTimer = 60; // 1秒ごとに1ダメージ × 3回
                             player.vx = kbDir * 6.0;
                             if (!map.zeroGravity && !map.underwater) {
                                 player.vy = -4.5;
