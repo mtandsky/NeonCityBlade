@@ -1579,8 +1579,8 @@
                         : isSkeleton
                             ? 1.15 + Math.random() * 0.9 // スケルトンは少し慎重に動く
                             : 1.4 + Math.random() * 1.3; // ゾンビの速度
-        // 王オオカミは6発（HP6）、ネコぴは4発（HP4）、ヘビ太は2発（HP2）、タコすけは1発
-        const hp = isKingWolf ? 6 : (isNekopi ? 4 : (isHebita ? 2 : (isTakosuke ? 1 : (score >= 30 ? 2 : 1))));
+        // 王オオカミは6発（HP6）、ネコぴは4発（HP4）、ヘビ太は3発（HP3）、タコすけは1発
+        const hp = isKingWolf ? 6 : (isNekopi ? 4 : (isHebita ? 3 : (isTakosuke ? 1 : (score >= 30 ? 2 : 1))));
 
         enemies.push({
             id: Math.random().toString(36).slice(2) + frameCount,
