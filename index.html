@@ -363,8 +363,32 @@
                 <p>スマホ: 画面下部のボタンをタップ・長押し（剣は上・下・斜めの敵も自動で狙う）</p>
             </div>
 
-            <button id="start-btn" type="button" class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold py-2.5 px-8 rounded-full shadow-[0_0_16px_rgba(0,255,255,0.6)] transition-all cursor-pointer">
-                ゲームスタート
+            <div class="flex flex-wrap justify-center gap-3">
+                <button id="start-btn" type="button" class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold py-2.5 px-8 rounded-full shadow-[0_0_16px_rgba(0,255,255,0.6)] transition-all cursor-pointer">
+                    ゲームスタート
+                </button>
+                <button id="encyclopedia-btn" type="button" class="bg-purple-700 hover:bg-purple-600 active:scale-95 text-white font-bold py-2.5 px-6 rounded-full border border-purple-400/60 shadow-[0_0_14px_rgba(168,85,247,0.5)] transition-all cursor-pointer">
+                    📖 敵図鑑
+                </button>
+            </div>
+        </div>
+
+        <!-- 敵図鑑画面 -->
+        <div id="encyclopedia-screen" class="screen-panel hidden">
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <h2 class="text-xl sm:text-2xl font-bold text-purple-300" style="text-shadow: 0 0 12px #a855f7;">
+                    📖 敵図鑑（全6種）
+                </h2>
+                <button id="encyclopedia-close-top-btn" type="button" class="bg-gray-700 hover:bg-gray-600 active:scale-95 text-white text-xs font-bold py-1.5 px-3.5 rounded-full transition-all cursor-pointer">
+                    ✕ 閉じる
+                </button>
+            </div>
+            <p class="text-xs text-gray-300 text-left mb-3">
+                ネオンシティ・ブレイドに登場する個性豊かな敵たちのプロフィールと攻略データ！
+            </p>
+            <div id="enemy-encyclopedia-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left mb-4"></div>
+            <button id="encyclopedia-back-btn" type="button" class="bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-bold py-2 px-7 rounded-full shadow-[0_0_14px_rgba(0,255,255,0.5)] transition-all cursor-pointer">
+                ← ステージ選択へ戻る
             </button>
         </div>
 
@@ -411,12 +435,17 @@
 
     // UI要素の取得
     const titleScreen = document.getElementById('title-screen');
+    const encyclopediaScreen = document.getElementById('encyclopedia-screen');
     const gameoverScreen = document.getElementById('gameover-screen');
     const gameclearScreen = document.getElementById('gameclear-screen');
     const mobileControls = document.getElementById('mobile-controls');
     const mapListEl = document.getElementById('map-list');
+    const enemyEncyclopediaListEl = document.getElementById('enemy-encyclopedia-list');
 
     const startBtn = document.getElementById('start-btn');
+    const encyclopediaBtn = document.getElementById('encyclopedia-btn');
+    const encyclopediaBackBtn = document.getElementById('encyclopedia-back-btn');
+    const encyclopediaCloseTopBtn = document.getElementById('encyclopedia-close-top-btn');
     const restartBtn = document.getElementById('restart-btn');
     const clearRestartBtn = document.getElementById('clear-restart-btn');
     const gameoverMenuBtn = document.getElementById('gameover-menu-btn');
@@ -891,6 +920,108 @@
         });
     }
 
+    // --- 敵図鑑データ（全6種） ---
+    const ENEMY_ENCYCLOPEDIA = [
+        {
+            id: 'zombie',
+            icon: '🧟',
+            name: 'ゾンビ',
+            accent: '#84cc16',
+            hp: '1（撃破30体以降は2）',
+            attack: '1ダメージ（ガブッ！）',
+            rate: '27%',
+            desc: 'このゲームの基本の敵です。宝くじが好きで、野球が好き。'
+        },
+        {
+            id: 'skeleton',
+            icon: '💀',
+            name: 'スケルトン',
+            accent: '#e2e8f0',
+            hp: '1（撃破30体以降は2）',
+            attack: '1ダメージ（弓矢・接触）',
+            rate: '20%',
+            desc: '弓矢で攻撃してくる骸骨の見た目の敵です。道を歩いていると犬にかじられるから、いつも変装している。'
+        },
+        {
+            id: 'nekopi',
+            icon: '🐱',
+            name: 'ネコぴ',
+            accent: '#fb923c',
+            hp: '4',
+            attack: '2ダメージ（ひっかき）',
+            rate: '20%',
+            desc: 'すばしっこく近づいてひっかいてくる猫の敵です。好物は高級マグロ缶で、昼寝のじゃまをされるとすごく怒る。'
+        },
+        {
+            id: 'takosuke',
+            icon: '🐙',
+            name: 'タコすけ',
+            accent: '#fb7185',
+            hp: '1',
+            attack: 'ダメージなし（スミで画面を真っ暗にする！）',
+            rate: '12%',
+            desc: '真っ黒なスミをはいて画面を見えなくしてくるタコの敵です。じつはたこ焼き屋のアルバイトに何度も落ちている。'
+        },
+        {
+            id: 'hebita',
+            icon: '🐍',
+            name: 'ヘビ太',
+            accent: '#a855f7',
+            hp: '3',
+            attack: '毒（1秒ごとに1ダメージ × 3回）',
+            rate: '16%',
+            desc: 'うねうね近づいて毒の攻撃をしてくるヘビの敵です。攻撃をくらうと1秒ごとに体力が1ずつ、合計3個減るぞ！将来の夢はなわとびのひもになること。'
+        },
+        {
+            id: 'king_wolf',
+            icon: '👑',
+            name: '王オオカミ',
+            accent: '#facc15',
+            hp: '6',
+            attack: '4ダメージ（王オオカミの牙！）',
+            rate: '5%（レア強敵）',
+            desc: 'このゲームの中でも1番強い。絶滅危惧種で、市長の座を狙っている。'
+        }
+    ];
+
+    function renderEnemyEncyclopedia() {
+        if (!enemyEncyclopediaListEl) return;
+        enemyEncyclopediaListEl.innerHTML = '';
+        ENEMY_ENCYCLOPEDIA.forEach((enemy) => {
+            const card = document.createElement('div');
+            card.className = 'rounded-xl p-3 bg-gray-900/90 border transition-all';
+            card.style.borderColor = `${enemy.accent}88`;
+            card.style.boxShadow = `0 0 12px ${enemy.accent}22`;
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <div class="text-sm sm:text-base font-bold flex items-center gap-1.5" style="color: ${enemy.accent};">
+                        <span class="text-lg">${enemy.icon}</span>
+                        <span>${enemy.name}</span>
+                    </div>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-gray-200">出現率 ${enemy.rate}</span>
+                </div>
+                <div class="text-[11px] text-gray-300 space-y-0.5 mb-2 bg-black/35 rounded-lg px-2 py-1.5">
+                    <div><span class="text-cyan-300 font-bold">体力:</span> ${enemy.hp}</div>
+                    <div><span class="text-rose-300 font-bold">攻撃:</span> ${enemy.attack}</div>
+                </div>
+                <p class="text-xs leading-relaxed text-gray-100">${enemy.desc}</p>
+            `;
+            enemyEncyclopediaListEl.appendChild(card);
+        });
+    }
+
+    function openEncyclopedia() {
+        renderEnemyEncyclopedia();
+        titleScreen.classList.add('hidden');
+        encyclopediaScreen.classList.remove('hidden');
+        encyclopediaScreen.scrollTop = 0;
+    }
+
+    function closeEncyclopedia() {
+        encyclopediaScreen.classList.add('hidden');
+        titleScreen.classList.remove('hidden');
+    }
+
     // --- ユーティリティ関数 ---
     function rectsOverlap(a, b) {
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -1055,6 +1186,7 @@
 
         gameState = 'playing';
         titleScreen.classList.add('hidden');
+        encyclopediaScreen.classList.add('hidden');
         gameoverScreen.classList.add('hidden');
         gameclearScreen.classList.add('hidden');
         mobileControls.classList.remove('hidden');
@@ -1088,6 +1220,7 @@
         keys.sniper = false;
         keys.shield = false;
         titleScreen.classList.remove('hidden');
+        encyclopediaScreen.classList.add('hidden');
         gameoverScreen.classList.add('hidden');
         gameclearScreen.classList.add('hidden');
         mobileControls.classList.add('hidden');
@@ -3518,6 +3651,9 @@
 
     // --- メニューボタンイベント ---
     startBtn.addEventListener('click', startGame);
+    encyclopediaBtn.addEventListener('click', openEncyclopedia);
+    encyclopediaBackBtn.addEventListener('click', closeEncyclopedia);
+    encyclopediaCloseTopBtn.addEventListener('click', closeEncyclopedia);
     restartBtn.addEventListener('click', startGame);
     clearRestartBtn.addEventListener('click', startGame);
     gameoverMenuBtn.addEventListener('click', showTitleMenu);
